@@ -1251,7 +1251,7 @@ npm run lint ; npm run graph:check
 <!-- graph:auto:start -->
 _Sección generada por `python tools/graph/graph.py docs`. No editar a mano; se sobrescribe en cada push a `main`._
 
-Última actualización: 2026-11-22 02:12 UTC
+Última actualización: 2026-12-03 01:09 UTC
 
 ### Estado del proyecto
 
@@ -1345,7 +1345,7 @@ ciclos de importación: 0
     [x] Datos de demostración (flota Weibull β=2,5 η=1000, casos A y B) y datos de fase 4 de las empresas sectoriales  <done>
     [x] Experimentos de validación de la sección 14  <done>
     [x] Riesgo sin conexión como último valor conocido (10.2)  <done>
-    [ ] Despliegue del job como cron de Railway  <pending>
+    [ ] Despliegue gratuito: Supabase, Render, Vercel y job diario en GitHub Actions (docs/despliegue.md)  <pending>
 
   F5 - Dashboard y cierre (semanas 13-16)  (13/16, 81%)
     cubre: RF-27, RF-28, RNF-01, RNF-02, RNF-04
