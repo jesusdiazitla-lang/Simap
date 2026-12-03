@@ -120,7 +120,10 @@ def test_clave_de_cache_sin_empresa_se_rechaza() -> None:
         ("operario", {"mis_lecturas", "mis_alertas"}),
         ("tecnico_taller", {"cola_taller", "mis_trabajos"}),
         ("supervisor", {"contadores", "alertas_campo", "alertas_sistema", "ordenes_abiertas"}),
-        ("gerente", {"indicadores", "repuestos_costo", "riesgo_top", "riesgo_cobertura"}),
+        (
+            "gerente",
+            {"indicadores", "repuestos_costo", "riesgo_top", "riesgo_cobertura", "atencion"},
+        ),
     ],
 )
 def test_rf27_cada_rol_tiene_sus_widgets(rol: str, esperados: set[str]) -> None:
@@ -129,7 +132,8 @@ def test_rf27_cada_rol_tiene_sus_widgets(rol: str, esperados: set[str]) -> None:
 
 def test_rf27_el_administrador_ve_supervisor_gerente_y_salud() -> None:
     nombres = {x.nombre for x in widgets_del_rol("administrador", WIDGETS)}
-    assert len(nombres) == 9 and "salud" in nombres
+    # 9 de F5 más «atencion», el bloque «Requiere atención» del inicio.
+    assert len(nombres) == 10 and "salud" in nombres and "atencion" in nombres
     assert not widgets_del_rol("rol_inventado", WIDGETS)
 
 
