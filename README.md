@@ -1251,14 +1251,14 @@ npm run lint ; npm run graph:check
 <!-- graph:auto:start -->
 _Sección generada por `python tools/graph/graph.py docs`. No editar a mano; se sobrescribe en cada push a `main`._
 
-Última actualización: 2026-12-03 01:09 UTC
+Última actualización: 2026-12-03 01:37 UTC
 
 ### Estado del proyecto
 
 ```text
 === ESTADO DEL CÓDIGO ===
 
-[backend]  módulos: 77   LOC: 12277   TODO/FIXME: 0
+[backend]  módulos: 77   LOC: 12281   TODO/FIXME: 0
   con test: 55/77   stubs/vacíos: 0
   por capa: api=15, cli=1, core=9, db=3, jobs=3, main=1, models=11, schemas=9, services=25
 
@@ -1390,7 +1390,7 @@ AVANCE GLOBAL: 68/75 tareas (90%)
 | `app.api.v1.routes.repuestos` | api | 10 | 1 | 208 | — |
 | `app.api.v1.routes.usuarios` | api | 6 | 1 | 75 | ✅ |
 | `app.cli` | cli | 5 | 0 | 189 | ✅ |
-| `app.core.almacen` | core | 1 | 6 | 112 | ✅ |
+| `app.core.almacen` | core | 1 | 6 | 118 | ✅ |
 | `app.core.auth` | core | 2 | 5 | 147 | ✅ |
 | `app.core.config` | core | 0 | 20 | 122 | ✅ |
 | `app.core.cursor` | core | 0 | 9 | 57 | ✅ |
@@ -1438,7 +1438,7 @@ AVANCE GLOBAL: 68/75 tareas (90%)
 | `app.services.operador` | services | 8 | 1 | 328 | ✅ |
 | `app.services.ordenes` | services | 14 | 7 | 677 | ✅ |
 | `app.services.ordenes_estados` | services | 11 | 1 | 342 | ✅ |
-| `app.services.paneles.consultas` | services | 9 | 1 | 710 | — |
+| `app.services.paneles.consultas` | services | 9 | 1 | 708 | — |
 | `app.services.paneles.ensamblador` | services | 0 | 2 | 90 | ✅ |
 | `app.services.paneles.indicadores` | services | 0 | 3 | 320 | ✅ |
 | `app.services.paneles.widgets` | services | 4 | 1 | 177 | — |
