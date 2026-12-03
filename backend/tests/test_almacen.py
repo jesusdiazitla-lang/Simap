@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from app.core.almacen import AlmacenMemoria, AlmacenRedis
+from app.core.almacen import AlmacenMemoria, AlmacenRedis, almacen_para
 
 
 def _correr(corutina):  # type: ignore[no-untyped-def]
@@ -59,3 +59,10 @@ def test_solo_redis_sirve_con_varias_instancias() -> None:
     # al escalar: con AlmacenMemoria cada proceso lleva su propio contador.
     assert AlmacenMemoria.apto_para_multiples_instancias is False
     assert AlmacenRedis.apto_para_multiples_instancias is True
+
+
+def test_sin_redis_en_el_despliegue_gratuito_usa_memoria() -> None:
+    # REDIS_URL vacía o "memoria" (docs/despliegue.md): una sola instancia, sin Redis.
+    assert isinstance(almacen_para(""), AlmacenMemoria)
+    assert isinstance(almacen_para("memoria"), AlmacenMemoria)
+    assert isinstance(almacen_para("redis://localhost:6379/0"), AlmacenRedis)

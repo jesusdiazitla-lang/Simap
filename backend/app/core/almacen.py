@@ -133,6 +133,19 @@ class AlmacenRedis(AlmacenEfimero):
         await self._redis.aclose()
 
 
+#: Valor de `REDIS_URL` que pide el almacén en memoria de forma explícita. Existe porque algunos
+#: hostings descartan las variables vacías, y entonces se usaría el valor por defecto
+#: (`redis://localhost`), que en el despliegue gratuito no existe (docs/despliegue.md).
+SIN_REDIS = "memoria"
+
+
+def almacen_para(url: str) -> AlmacenEfimero:
+    """Memoria si la URL está vacía o es `SIN_REDIS`; Redis en cualquier otro caso."""
+    if not url or url.strip().lower() == SIN_REDIS:
+        return AlmacenMemoria()
+    return AlmacenRedis(url)
+
+
 @lru_cache
 def get_almacen() -> AlmacenEfimero:
     """Almacén configurado: Redis si hay URL, memoria si no.
@@ -144,7 +157,4 @@ def get_almacen() -> AlmacenEfimero:
     """
     from app.core.config import get_settings
 
-    url = get_settings().redis_url
-    if not url:
-        return AlmacenMemoria()
-    return AlmacenRedis(url)
+    return almacen_para(get_settings().redis_url)

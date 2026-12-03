@@ -32,7 +32,7 @@ jobs:
       PYTHONUTF8: "1"
       DATABASE_URL_JOB: ${{ secrets.DATABASE_URL_JOB }}
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
-      REDIS_URL: ""
+      REDIS_URL: memoria
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

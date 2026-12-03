@@ -672,9 +672,7 @@ async def atencion(session: AsyncSession, ubicacion: str | None, ahora: datetime
     n_riesgo = await session.scalar(select(func.count()).select_from(en_riesgo.subquery()))
     con_orden = select(o.activo_id).where(o.es_predictiva.is_(True), o.estado.in_(ABIERTOS))
     n_sin_orden = await session.scalar(
-        select(func.count()).select_from(
-            en_riesgo.where(v.activo_id.not_in(con_orden)).subquery()
-        )
+        select(func.count()).select_from(en_riesgo.where(v.activo_id.not_in(con_orden)).subquery())
     )
 
     campo = await session.scalar(

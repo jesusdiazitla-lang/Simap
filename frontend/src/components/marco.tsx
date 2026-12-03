@@ -18,7 +18,7 @@ import { IconoPulso } from "@/components/iconos";
 import { ZONA } from "@/lib/formato";
 
 /** Versión que se muestra en la barra de estado. Coincide con la del manual de usuario. */
-const VERSION = "0.12.0";
+const VERSION = "0.12.1";
 
 interface MarcoProps {
   /** Lo que el usuario tiene delante. */

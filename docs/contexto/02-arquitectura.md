@@ -50,7 +50,7 @@
 > Python **3.11.9** instalado localmente (doc: 3.12) · React **19** y Next **16** (doc: React 18; Next 16 exige
 > React 19) · Node **22** (doc: 20). Ninguna afecta la funcionalidad descrita.
 >
-> *[Actualizado en F5, `08-fase5-dashboard-y-cierre.md` §22.]* Versiones al cierre: Node 22, Next.js 16.4.3, React 19, Tailwind 4 (sí se usa, con el sistema de
+> *[Actualizado en F5, `08-fase5-dashboard-y-cierre.md` §22.]* Versiones al cierre: Node 22, Next.js 16.4.6 (desde el 2026-12-02, por los avisos de seguridad de 16.0.0–16.4.4), React 19, Tailwind 4 (sí se usa, con el sistema de
 > diseño de `DESIGN.md`). Los gráficos del panel son SVG propio, sin biblioteca. Redis no se usa como caché de
 > paneles: guarda los contadores del límite de intentos y la lista de refresh tokens revocados
 > (`app.core.almacen`). La sesión se valida con PyJWT (sustituyó a python-jose por avisos de seguridad).

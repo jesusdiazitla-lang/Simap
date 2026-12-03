@@ -8,10 +8,15 @@ services:
     name: simap-api
     runtime: docker
     plan: free
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    # Rutas desde la raíz del repositorio: el contexto de la imagen es backend/.
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
     healthCheckPath: /api/v1/health
     autoDeploy: true
+    # Solo se redespliega si cambia el backend; un cambio del frontend lo publica Vercel.
+    buildFilter:
+      paths:
+        - backend/**
     envVars:
       # --- Base de datos (Supabase, Session pooler) ---------------------------------------------
       - key: DATABASE_URL
@@ -25,8 +30,9 @@ services:
       - key: MIGRAR_AL_ARRANCAR
         value: "true"
       # Una sola instancia: sin Redis, el límite de intentos y los tokens revocados van en memoria.
+      # "memoria" y no vacío: una variable vacía podría descartarse y se usaría redis://localhost.
       - key: REDIS_URL
-        value: ""
+        value: memoria
       # --- Sesión y seguridad ---------------------------------------------------------------------
       - key: JWT_SECRET
         generateValue: true

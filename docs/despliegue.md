@@ -10,7 +10,7 @@ permanente) y correr `schema.sql`, que va por detrás de las migraciones.
 | Backend | Render Free (Docker) | `render.yaml`, `backend/Dockerfile`, `backend/arranque.sh` |
 | Frontend | Vercel Hobby | `frontend/` (Next.js) |
 | Job diario de riesgo | GitHub Actions (cron) | `.github/workflows/job-diario.yml` |
-| Redis | No hace falta | `REDIS_URL` vacío: memoria, válido con una sola instancia |
+| Redis | No hace falta | `REDIS_URL=memoria` (ya puesto en `render.yaml`): válido con una sola instancia |
 
 **Limitaciones de los planes gratuitos.** Render duerme el backend tras unos 15 minutos sin
 tráfico y la primera petición tarda 30–60 s en despertarlo: ábrelo un par de minutos antes de una
