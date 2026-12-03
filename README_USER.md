@@ -74,9 +74,16 @@ Si no tienes acceso o no recuerdas tu contraseña, habla con esa persona.
 
 ### La primera vez entrarás con una contraseña temporal
 
-Si eres el **administrador** de tu planta, quien opera SIMAP te habrá dado una contraseña generada
-por el sistema. Cámbiala en cuanto entres: quien te la entregó la vio al crearla, aunque no se
-guarde en ningún sitio. En el panel, abajo, en **Tu cuenta → Cambiar contraseña**.
+Al darte de alta, o si te restablecen la clave, te entregan una **contraseña temporal**. Al entrar
+con ella, SIMAP te lleva directamente a **Elige tu contraseña** y no te deja hacer nada más hasta
+que pongas una tuya: quien te la dio la conoce. En «Contraseña actual» escribe la temporal.
+
+### Si alguien de tu planta perdió su contraseña
+
+El **administrador** entra en **Administración → Personal** y pulsa **Nueva clave** junto a esa
+persona. Puede escribir una clave temporal para dictársela o dejar el campo vacío y pulsar
+**Generar clave**. Si el que la perdió es el propio administrador, la restablece quien opera SIMAP
+desde su consola, de la misma forma.
 
 ### Cambiar tu contraseña
 
@@ -105,6 +112,7 @@ al nombre de quien tenga la sesión abierta.
 | Inicio de sesión y panel por rol | 1 | ✅ Disponible |
 | Consola del operador: alta de clientes, suspensión, claves | 1 | ✅ Disponible |
 | Cambiar tu contraseña (usuarios y operador) | 1 | ✅ Disponible |
+| Clave temporal obligatoria de cambiar, y clave dictada al restablecer | 5 | ✅ Disponible |
 | Aviso propio cuando no hay conexión | 1 | ✅ Disponible |
 | Equipos con código QR y etiqueta imprimible | 2 | ✅ Disponible |
 | Horómetro y alertas desde el teléfono, también sin cobertura | 2 | ✅ Disponible |
@@ -114,6 +122,7 @@ al nombre de quien tenga la sesión abierta.
 | Riesgo de falla por equipo, alertas del sistema y orden predictiva | 4 | ✅ Disponible |
 | Inventario de repuestos con libro, ingresos, conteos y reorden | 4 | ✅ Disponible |
 | Paneles por rol: lo del turno e indicadores del gerente | 5 | ✅ Disponible |
+| Panel principal: requiere atención, riesgo con «Crear OT», indicadores comparados y periodo rápido | 5 | ✅ Disponible |
 | API en funcionamiento (`/api/v1/health`) | — | ✅ Disponible |
 
 **La fase 5 está construida.** Al entrar, cada persona ve **su** panel: el operario, sus lecturas

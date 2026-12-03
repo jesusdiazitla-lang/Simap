@@ -237,9 +237,9 @@ milestones:
       - name: "Riesgo sin conexión como último valor conocido (10.2)"
         status: done
         # IndexedDB junto a la ficha del equipo. e2e: test_10_2_riesgo_sin_conexion_como_ultimo_valor_conocido.
-      - name: "Despliegue del job como cron de Railway"
+      - name: "Despliegue gratuito: Supabase, Render, Vercel y job diario en GitHub Actions (docs/despliegue.md)"
         status: pending
-        # El usuario no quiere desplegar todavía.
+        # Preparado en el repo (render.yaml, arranque.sh, job-diario.yml); falta crear las cuentas y configurarlas.
 
   - name: "F5 - Dashboard y cierre (semanas 13-16)"
     rf: [RF-27, RF-28, RNF-01, RNF-02, RNF-04]
@@ -275,6 +275,20 @@ milestones:
       - name: "Correcciones de la revisión del 2026-10-29: reinicio que propaga horas, observación desde el primer dato, 404 propia, cuerpos válidos en la auditoría, zona horaria"
         status: done
         # Revisión 0012; versión 0.10.1.
+      - name: "Clave temporal obligatoria de cambiar y clave dictada al restablecer (RF-02, RF-03); herramienta de claves para cuentas de ejemplo"
+        status: done
+        # Revisión 0013; versión 0.11.0. tools/clave_cuenta.py.
+        modules: [src/components/clave-temporal.tsx]
+      - name: "Rediseño visual según la skill simap-diseno: barra lateral oscura, tarjetas, chips e insignias suaves"
+        status: done
+      - name: "Panel de inicio, fase 1: requiere atención, riesgo con Crear OT, KPI comparados con minigráfica, periodo rápido y menú por tarea (RF-27, RF-28)"
+        status: done
+        # Versión 0.12.0. Especificación SIMAP_Especificacion_Panel_Inicio.md, §12 fase 1.
+        modules: [src/components/inicio.tsx]
+      - name: "Panel de inicio, fase 2: banner de anomalía, disponibilidad por mes con equipos más parados, actividad reciente e inicio móvil del técnico"
+        status: pending
+      - name: "Panel de inicio, fase 3: inicio del supervisor (lecturas, carga del equipo, órdenes de hoy) y listas filtradas desde cada contador"
+        status: pending
       - name: "Auditoría de aislamiento contra staging y RNF-04 con latencia real"
         status: pending
         # Requiere desplegar; el usuario no quiere desplegar todavía.

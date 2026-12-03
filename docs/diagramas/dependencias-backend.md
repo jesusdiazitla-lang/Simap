@@ -244,6 +244,7 @@ graph LR
   app_api_v1_routes_usuarios --> app_core_rbac
   app_api_v1_routes_usuarios --> app_core_security
   app_api_v1_routes_usuarios --> app_db_deps
+  app_api_v1_routes_usuarios --> app_schemas_auth
   app_api_v1_routes_usuarios --> app_schemas_usuario
   app_api_v1_routes_usuarios --> app_services_usuarios
   app_cli --> app_core_config

@@ -34,7 +34,7 @@ inventario de repuestos, en una arquitectura **multi-tenant** con aislamiento po
 | Backend | Python 3.11 · FastAPI · Pydantic v2 · SQLAlchemy 2 async + asyncpg · Alembic · python-jose (JWT) · argon2-cffi · qrcode · scipy (Weibull) · APScheduler · redis | `backend/` |
 | Frontend | Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · TanStack Query · react-hook-form + zod · idb · BarcodeDetector con jsQR de respaldo · service worker propio (PWA) · Playwright | `frontend/` |
 | Datos | PostgreSQL 16 con Row-Level Security · Redis 7 | `docker-compose.yml` |
-| Despliegue | Docker (backend) · Railway · Vercel · Supabase · Upstash · GitHub Actions | `backend/Dockerfile`, `.github/` |
+| Despliegue | Gratuito: Render (backend, Docker) · Vercel · Supabase · GitHub Actions (CI y job diario). Guía: [docs/despliegue.md](docs/despliegue.md) | `render.yaml`, `backend/Dockerfile`, `backend/arranque.sh`, `.github/workflows/` |
 | Tooling | grimp · import-linter · dependency-cruiser · madge | `tools/graph/` |
 
 Desviaciones respecto a `02-arquitectura.md`, decididas al montar el repo: Python 3.11 local (doc: 3.12; el
@@ -228,12 +228,16 @@ con el mismo esquema Pydantic, de modo que las reglas no pueden divergir entre l
 | PATCH | `/api/v1/operador/empresas/{id}` | Renombrar |
 | POST | `/api/v1/operador/empresas/{id}/suspender` | Suspender: sus usuarios reciben 403 al entrar |
 | POST | `/api/v1/operador/empresas/{id}/reactivar` | Reactivar |
-| POST | `/api/v1/operador/empresas/{id}/restablecer-clave` | Clave temporal nueva para el administrador |
+| POST | `/api/v1/operador/empresas/{id}/restablecer-clave` | Clave temporal nueva para el administrador. Cuerpo opcional `{"password_temporal": "..."}` para dictarla; sin él, se genera |
 | GET | `/api/v1/operador/bitacora` | Historial de acciones, con quién y cuándo |
 
-**La contraseña la genera el servidor, nunca el operador.** Si quien opera SIMAP eligiera la
-contraseña de su cliente, tendría acceso permanente a esa cuenta. Se muestra una sola vez y no se
-guarda en claro en ningún sitio; si se pierde, se genera otra.
+**Toda clave puesta por otra persona es temporal** (revisión 0013). El alta la genera el servidor;
+al restablecer, el operador puede dictarla (`password_temporal`, mínimo 12) o dejar que se genere.
+En los dos casos la cuenta queda con `usuarios.debe_cambiar_clave = true`, y el token lleva la
+reclamación `cc`: mientras esté activa, `get_claims` responde **403 con `X-SIMAP-Motivo:
+cambio-de-clave`** a cualquier ruta salvo `/auth/yo` y `/auth/cambiar-clave`. Al cambiarla, la marca
+se borra y se emiten tokens nuevos. Así quien dictó o vio la clave nunca conserva acceso: lo pierde
+en cuanto el titular entra. Se muestra una sola vez y no se guarda en claro en ningún sitio.
 
 Toda acción del plano de control queda en `operador_bitacora`, escrita **en la misma transacción**
 que la acción: o quedan las dos cosas o ninguna.
@@ -245,8 +249,14 @@ que la acción: o quedan las dos cosas o ninguna.
 | POST | `/api/v1/auth/login` | Valida credenciales. 429 con `Retry-After` al superar el límite |
 | POST | `/api/v1/auth/refresh` | Rota el refresh token y revoca el anterior |
 | POST | `/api/v1/auth/logout` | Borra cookies y revoca. No exige estar autenticado |
-| POST | `/api/v1/auth/cambiar-clave` | Cambia la clave propia. Exige la actual (400 si no coincide, 429 al superar el límite) y cierra las demás sesiones |
-| GET | `/api/v1/auth/yo` | Usuario de la sesión actual, leído a través de RLS |
+| POST | `/api/v1/auth/cambiar-clave` | Cambia la clave propia. Exige la actual (400 si no coincide, 429 al superar el límite), cierra las demás sesiones y levanta la marca de clave temporal |
+| GET | `/api/v1/auth/yo` | Usuario de la sesión actual, leído a través de RLS. Incluye `debe_cambiar_clave` |
+
+Estas dos rutas usan `ClaimsConClaveTemporal` / `SesionDBConClaveTemporal`; **todas las demás**
+pasan por `get_claims`, que rechaza la sesión con clave temporal. El frontend redirige a
+`/panel/clave` desde `useSesion` y, como respaldo, desde `llamar` al recibir ese 403. El
+restablecimiento por el administrador (`POST /api/v1/usuarios/{id}/restablecer-clave`) acepta el
+mismo cuerpo opcional que el del operador.
 
 No hay endpoint de registro: ver «Alta de empresas» más arriba.
 
@@ -696,6 +706,19 @@ la tabla `WIDGETS` (`widgets.py`) dice quién lo ve:
 | `contadores`, `alertas_campo`, `alertas_sistema`, `ordenes_abiertas` | supervisor, administrador | Lo que espera revisión |
 | `indicadores`, `repuestos_costo`, `riesgo_top`, `riesgo_cobertura` | gerente, administrador | Disponibilidad, MTBF, MTTR, costos y riesgo |
 | `salud` | administrador | Lecturas en revisión, modelos, último job, conciliación del inventario |
+| `atencion` | gerente, administrador | Inicio, bloque 3: fallas abiertas, riesgo alto (sin orden), alertas sin atender, por autorizar, lecturas por revisar, repuestos bajo el mínimo. Estado actual, no depende del periodo |
+
+**Panel de inicio (fase 1 de la especificación de rediseño).** `indicadores` devuelve además
+`anterior` (el periodo de la misma duración justo antes, para comparar), `serie` (12 meses con sus
+razones y `parcial` en el mes en curso, para las minigráficas) y `meses_tendencia` (los mismos 12
+meses completos, para las gráficas). Se consulta una sola vez el rango que cubre los tres y se
+reparte con `calcular_meses`. `riesgo_top` añade por equipo la orden predictiva abierta (`orden`) y
+la alerta de riesgo sin atender (`alerta_id`), desde la que «Crear OT» llama a
+`POST /alertas-sistema/{id}/orden`. Adaptaciones al modelo de datos: «Órdenes vencidas» es «Por
+autorizar» (las órdenes no tienen fecha programada), «Cumplimiento preventivo» es «% planificado»
+(no hay plan preventivo) y la columna de repuesto del riesgo no existe (los repuestos no están
+ligados a componentes). El frontend traduce el periodo rápido (`?periodo=7d|30d|90d|12m|personalizado`,
+por defecto 30 d) a `desde`/`hasta` en `lib/paneles.ts` (`rangoDelPeriodo`).
 
 El **ensamblador** (`ensamblador.py`) corre cada widget en su propia transacción de solo lectura
 (`sesion_de_lectura`, `REPEATABLE READ READ ONLY` vía `EstrategiaTenant.lectura_consistente`), con
@@ -1188,6 +1211,34 @@ Está en `tools/` y no en `app.cli` a propósito: `app.cli` es una herramienta d
 comando que borra filas por patrón de nombre no debe estar a un tecleo de una base con clientes
 reales.
 
+### Poner contraseña a una cuenta de ejemplo
+
+Las cuentas de `seed_demo.py` y `seed_sectores.py` nacen con claves aleatorias que se imprimen una
+vez, y las pruebas e2e a veces no devuelven las que cambian. Para recuperar una sin recrear la
+empresa:
+
+```powershell
+python tools/clave_cuenta.py --listar --empresa Demo           # cuentas de una empresa
+python tools/clave_cuenta.py gerente@demo.example.com          # pide la clave sin mostrarla
+python tools/clave_cuenta.py gerente@demo.example.com --generar
+python tools/clave_cuenta.py admin@x.com --generar --temporal  # obliga a cambiarla al entrar
+```
+
+Sube `version_clave` (cierra las sesiones abiertas) y, con `--temporal`, marca la cuenta como un
+restablecimiento real. La clave nunca va como argumento, para que no quede en el historial. Igual
+que la limpieza, solo corre contra `localhost` y vive en `tools/` porque escribe la clave de
+cualquier cuenta sin pasar por la bitácora. En producción se restablece desde **Personal** o desde
+la consola del operador.
+
+### Sistema visual
+
+El patrón de la interfaz está en `.claude/skills/simap-diseno/` (capturas de referencia incluidas)
+y sus tokens en `frontend/src/app/globals.css`: barra lateral oscura, lienzo gris, tarjetas blancas
+de 12 px, filtros en píldora con el elegido relleno de tinta, insignias de fondo suave y cuatro
+niveles de riesgo (`--estado-falla|alto|aviso|info`, cada uno con tinta, `-fondo` y `-solido`). El
+azul `--accion` sigue reservado a lo pulsable. Los campos de escritura conservan un borde de 3:1
+(`--borde-fuerte`); chips y botones secundarios usan `--borde-control`, más claro.
+
 ## Calidad
 
 ```powershell
@@ -1200,20 +1251,20 @@ npm run lint ; npm run graph:check
 <!-- graph:auto:start -->
 _Sección generada por `python tools/graph/graph.py docs`. No editar a mano; se sobrescribe en cada push a `main`._
 
-Última actualización: 2026-10-30 00:43 UTC
+Última actualización: 2026-11-22 02:12 UTC
 
 ### Estado del proyecto
 
 ```text
 === ESTADO DEL CÓDIGO ===
 
-[backend]  módulos: 77   LOC: 11975   TODO/FIXME: 0
+[backend]  módulos: 77   LOC: 12277   TODO/FIXME: 0
   con test: 55/77   stubs/vacíos: 0
   por capa: api=15, cli=1, core=9, db=3, jobs=3, main=1, models=11, schemas=9, services=25
 
-[frontend]  módulos: 71   LOC: 13763   TODO/FIXME: 0
-  con test: 0/71   stubs/vacíos: 0
-  por capa: app=28, components=24, lib=18, src=1
+[frontend]  módulos: 73   LOC: 14685   TODO/FIXME: 0
+  con test: 0/73   stubs/vacíos: 0
+  por capa: app=28, components=26, lib=18, src=1
 
 ciclos de importación: 0
 
@@ -1296,7 +1347,7 @@ ciclos de importación: 0
     [x] Riesgo sin conexión como último valor conocido (10.2)  <done>
     [ ] Despliegue del job como cron de Railway  <pending>
 
-  F5 - Dashboard y cierre (semanas 13-16)  (10/11, 90%)
+  F5 - Dashboard y cierre (semanas 13-16)  (13/16, 81%)
     cubre: RF-27, RF-28, RNF-01, RNF-02, RNF-04
     hecho cuando: Los tres paneles muestran datos reales; las pruebas de aislamiento entre tenants pasan sin excepción.
     [x] Migración 0011: activos.creado_en, horas_acumuladas con trigger, v_paradas, índices, JIT apagado  <done>
@@ -1309,9 +1360,14 @@ ciclos de importación: 0
     [x] Cabeceras de seguridad de la API y CSP con nonce en la web  <done (auto)>
     [x] Documentación técnica y manual de usuario finales  <done>
     [x] Correcciones de la revisión del 2026-10-29: reinicio que propaga horas, observación desde el primer dato, 404 propia, cuerpos válidos en la auditoría, zona horaria  <done>
+    [x] Clave temporal obligatoria de cambiar y clave dictada al restablecer (RF-02, RF-03); herramienta de claves para cuentas de ejemplo  <done>
+    [x] Rediseño visual según la skill simap-diseno: barra lateral oscura, tarjetas, chips e insignias suaves  <done>
+    [x] Panel de inicio, fase 1: requiere atención, riesgo con Crear OT, KPI comparados con minigráfica, periodo rápido y menú por tarea (RF-27, RF-28)  <done>
+    [ ] Panel de inicio, fase 2: banner de anomalía, disponibilidad por mes con equipos más parados, actividad reciente e inicio móvil del técnico  <pending>
+    [ ] Panel de inicio, fase 3: inicio del supervisor (lecturas, carga del equipo, órdenes de hoy) y listas filtradas desde cada contador  <pending>
     [ ] Auditoría de aislamiento contra staging y RNF-04 con latencia real  <pending>
 
-AVANCE GLOBAL: 65/70 tareas (92%)
+AVANCE GLOBAL: 68/75 tareas (90%)
 ```
 
 ### Módulos del backend
@@ -1322,28 +1378,28 @@ AVANCE GLOBAL: 65/70 tareas (92%)
 | `app.api.v1.router` | api | 13 | 1 | 38 | — |
 | `app.api.v1.routes.activos` | api | 12 | 1 | 219 | ✅ |
 | `app.api.v1.routes.alertas` | api | 9 | 1 | 96 | ✅ |
-| `app.api.v1.routes.auth` | api | 7 | 1 | 210 | ✅ |
+| `app.api.v1.routes.auth` | api | 7 | 1 | 212 | ✅ |
 | `app.api.v1.routes.campo` | api | 7 | 1 | 43 | ✅ |
 | `app.api.v1.routes.componentes` | api | 7 | 1 | 61 | ✅ |
 | `app.api.v1.routes.health` | api | 2 | 1 | 9 | ✅ |
 | `app.api.v1.routes.lecturas` | api | 10 | 1 | 137 | ✅ |
-| `app.api.v1.routes.operador` | api | 9 | 1 | 315 | ✅ |
+| `app.api.v1.routes.operador` | api | 9 | 1 | 323 | ✅ |
 | `app.api.v1.routes.ordenes` | api | 13 | 3 | 404 | ✅ |
 | `app.api.v1.routes.paneles` | api | 5 | 1 | 75 | ✅ |
 | `app.api.v1.routes.prediccion` | api | 17 | 1 | 318 | ✅ |
 | `app.api.v1.routes.repuestos` | api | 10 | 1 | 208 | — |
-| `app.api.v1.routes.usuarios` | api | 5 | 1 | 66 | ✅ |
+| `app.api.v1.routes.usuarios` | api | 6 | 1 | 75 | ✅ |
 | `app.cli` | cli | 5 | 0 | 189 | ✅ |
 | `app.core.almacen` | core | 1 | 6 | 112 | ✅ |
-| `app.core.auth` | core | 2 | 5 | 123 | ✅ |
+| `app.core.auth` | core | 2 | 5 | 147 | ✅ |
 | `app.core.config` | core | 0 | 20 | 122 | ✅ |
 | `app.core.cursor` | core | 0 | 9 | 57 | ✅ |
 | `app.core.eventos_dominio` | core | 1 | 1 | 45 | ✅ |
 | `app.core.rbac` | core | 2 | 10 | 36 | ✅ |
 | `app.core.registro` | core | 0 | 15 | 99 | ✅ |
-| `app.core.security` | core | 1 | 21 | 225 | ✅ |
+| `app.core.security` | core | 1 | 21 | 250 | ✅ |
 | `app.core.seguridad_http` | core | 0 | 1 | 56 | — |
-| `app.db.deps` | db | 3 | 15 | 118 | ✅ |
+| `app.db.deps` | db | 3 | 15 | 130 | ✅ |
 | `app.db.session` | db | 2 | 4 | 95 | ✅ |
 | `app.db.tenant` | db | 1 | 1 | 174 | ✅ |
 | `app.jobs.diario` | jobs | 3 | 0 | 29 | — |
@@ -1360,32 +1416,32 @@ AVANCE GLOBAL: 65/70 tareas (92%)
 | `app.models.orden_trabajo` | models | 1 | 9 | 236 | ✅ |
 | `app.models.prediccion` | models | 1 | 8 | 318 | ✅ |
 | `app.models.repuesto` | models | 1 | 4 | 134 | — |
-| `app.models.usuario` | models | 2 | 6 | 61 | ✅ |
+| `app.models.usuario` | models | 2 | 6 | 66 | ✅ |
 | `app.schemas.activo` | schemas | 2 | 7 | 121 | — |
-| `app.schemas.auth` | schemas | 1 | 4 | 63 | ✅ |
+| `app.schemas.auth` | schemas | 1 | 5 | 74 | ✅ |
 | `app.schemas.campo` | schemas | 1 | 4 | 118 | ✅ |
 | `app.schemas.health` | schemas | 0 | 1 | 6 | ✅ |
 | `app.schemas.inventario` | schemas | 0 | 1 | 87 | ✅ |
 | `app.schemas.operador` | schemas | 1 | 1 | 66 | ✅ |
 | `app.schemas.orden_trabajo` | schemas | 0 | 5 | 153 | ✅ |
 | `app.schemas.prediccion` | schemas | 0 | 2 | 151 | ✅ |
-| `app.schemas.usuario` | schemas | 1 | 1 | 40 | ✅ |
+| `app.schemas.usuario` | schemas | 1 | 1 | 43 | ✅ |
 | `app.services.activos` | services | 6 | 6 | 312 | ✅ |
 | `app.services.alertas` | services | 6 | 2 | 160 | ✅ |
-| `app.services.auth` | services | 8 | 2 | 300 | ✅ |
+| `app.services.auth` | services | 8 | 2 | 307 | ✅ |
 | `app.services.campo` | services | 6 | 1 | 163 | ✅ |
 | `app.services.capturas` | services | 2 | 9 | 53 | ✅ |
 | `app.services.componentes` | services | 2 | 3 | 97 | ✅ |
 | `app.services.inventario` | services | 6 | 2 | 452 | ✅ |
 | `app.services.lecturas` | services | 8 | 4 | 288 | ✅ |
 | `app.services.limites` | services | 2 | 5 | 50 | ✅ |
-| `app.services.operador` | services | 8 | 1 | 323 | ✅ |
+| `app.services.operador` | services | 8 | 1 | 328 | ✅ |
 | `app.services.ordenes` | services | 14 | 7 | 677 | ✅ |
 | `app.services.ordenes_estados` | services | 11 | 1 | 342 | ✅ |
-| `app.services.paneles.consultas` | services | 9 | 1 | 583 | — |
+| `app.services.paneles.consultas` | services | 9 | 1 | 710 | — |
 | `app.services.paneles.ensamblador` | services | 0 | 2 | 90 | ✅ |
 | `app.services.paneles.indicadores` | services | 0 | 3 | 320 | ✅ |
-| `app.services.paneles.widgets` | services | 4 | 1 | 119 | — |
+| `app.services.paneles.widgets` | services | 4 | 1 | 177 | — |
 | `app.services.prediccion.ajuste` | services | 4 | 6 | 214 | — |
 | `app.services.prediccion.alertas` | services | 8 | 2 | 267 | ✅ |
 | `app.services.prediccion.componentes_equipo` | services | 4 | 2 | 147 | — |
@@ -1394,7 +1450,7 @@ AVANCE GLOBAL: 65/70 tareas (92%)
 | `app.services.prediccion.tareas` | services | 5 | 8 | 102 | — |
 | `app.services.prediccion.weibull` | services | 0 | 2 | 172 | ✅ |
 | `app.services.qr` | services | 0 | 2 | 84 | ✅ |
-| `app.services.usuarios` | services | 2 | 1 | 114 | ✅ |
+| `app.services.usuarios` | services | 2 | 1 | 120 | ✅ |
 
 ### Módulos del frontend
 
@@ -1413,29 +1469,30 @@ AVANCE GLOBAL: 65/70 tareas (92%)
 | `src/app/configuracion/prediccion/page.tsx` | app | 7 | 0 | 196 | — |
 | `src/app/equipo/page.tsx` | app | 20 | 0 | 696 | — |
 | `src/app/escanear/page.tsx` | app | 6 | 0 | 72 | — |
-| `src/app/globals.css` | app | 0 | 1 | 197 | — |
+| `src/app/globals.css` | app | 0 | 1 | 285 | — |
 | `src/app/inventario/[id]/page.tsx` | app | 10 | 0 | 351 | — |
 | `src/app/inventario/page.tsx` | app | 10 | 0 | 247 | — |
 | `src/app/layout.tsx` | app | 2 | 0 | 73 | — |
 | `src/app/login/page.tsx` | app | 7 | 0 | 185 | — |
 | `src/app/not-found.tsx` | app | 1 | 0 | 28 | — |
 | `src/app/operador/clave/page.tsx` | app | 3 | 0 | 60 | — |
-| `src/app/operador/page.tsx` | app | 6 | 0 | 568 | — |
+| `src/app/operador/page.tsx` | app | 7 | 0 | 589 | — |
 | `src/app/ordenes/[id]/page.tsx` | app | 13 | 0 | 241 | — |
 | `src/app/ordenes/page.tsx` | app | 8 | 0 | 201 | — |
 | `src/app/page.tsx` | app | 2 | 0 | 44 | — |
-| `src/app/panel/clave/page.tsx` | app | 4 | 0 | 55 | — |
-| `src/app/panel/page.tsx` | app | 13 | 0 | 726 | — |
-| `src/app/panel/usuarios/page.tsx` | app | 9 | 0 | 267 | — |
+| `src/app/panel/clave/page.tsx` | app | 4 | 0 | 64 | — |
+| `src/app/panel/page.tsx` | app | 15 | 0 | 1065 | — |
+| `src/app/panel/usuarios/page.tsx` | app | 10 | 0 | 288 | — |
 | `src/app/riesgo/page.tsx` | app | 8 | 0 | 173 | — |
 | `src/components/acciones-orden.tsx` | components | 7 | 1 | 855 | — |
-| `src/components/arbol-navegacion.tsx` | components | 2 | 2 | 169 | — |
+| `src/components/arbol-navegacion.tsx` | components | 2 | 2 | 197 | — |
 | `src/components/avisos-cola.tsx` | components | 7 | 1 | 149 | — |
 | `src/components/barra-sesion.tsx` | components | 4 | 1 | 114 | — |
-| `src/components/boton.tsx` | components | 0 | 29 | 72 | — |
-| `src/components/campo.tsx` | components | 0 | 15 | 143 | — |
+| `src/components/boton.tsx` | components | 0 | 30 | 72 | — |
+| `src/components/campo.tsx` | components | 0 | 16 | 143 | — |
+| `src/components/clave-temporal.tsx` | components | 2 | 2 | 73 | — |
 | `src/components/escaner-qr.tsx` | components | 3 | 1 | 153 | — |
-| `src/components/estado.tsx` | components | 1 | 15 | 149 | — |
+| `src/components/estado.tsx` | components | 1 | 15 | 155 | — |
 | `src/components/formulario-activo.tsx` | components | 4 | 2 | 147 | — |
 | `src/components/formulario-alerta.tsx` | components | 9 | 1 | 147 | — |
 | `src/components/formulario-clave.tsx` | components | 3 | 2 | 165 | — |
@@ -1443,33 +1500,34 @@ AVANCE GLOBAL: 65/70 tareas (92%)
 | `src/components/formulario-horometro.tsx` | components | 10 | 3 | 195 | — |
 | `src/components/graficas.tsx` | components | 1 | 1 | 317 | — |
 | `src/components/historial-orden.tsx` | components | 3 | 1 | 120 | — |
-| `src/components/iconos.tsx` | components | 0 | 19 | 137 | — |
+| `src/components/iconos.tsx` | components | 0 | 20 | 145 | — |
 | `src/components/indicador-cola.tsx` | components | 2 | 1 | 77 | — |
+| `src/components/inicio.tsx` | components | 0 | 1 | 194 | — |
 | `src/components/lecturas-por-revisar.tsx` | components | 6 | 1 | 139 | — |
-| `src/components/marco.tsx` | components | 1 | 23 | 210 | — |
-| `src/components/pantalla.tsx` | components | 7 | 21 | 121 | — |
+| `src/components/marco.tsx` | components | 2 | 23 | 238 | — |
+| `src/components/pantalla.tsx` | components | 7 | 21 | 130 | — |
 | `src/components/registro-sw.tsx` | components | 0 | 1 | 28 | — |
 | `src/components/repuestos-orden.tsx` | components | 5 | 1 | 321 | — |
 | `src/components/riesgo.tsx` | components | 5 | 5 | 319 | — |
-| `src/components/segmento.tsx` | components | 0 | 2 | 42 | — |
+| `src/components/segmento.tsx` | components | 0 | 3 | 44 | — |
 | `src/lib/acceso.ts` | lib | 3 | 1 | 53 | — |
 | `src/lib/activos.ts` | lib | 1 | 20 | 155 | — |
-| `src/lib/api.ts` | lib | 0 | 40 | 221 | — |
-| `src/lib/auth.ts` | lib | 1 | 35 | 368 | — |
+| `src/lib/api.ts` | lib | 0 | 40 | 238 | — |
+| `src/lib/auth.ts` | lib | 1 | 35 | 366 | — |
 | `src/lib/campo.ts` | lib | 2 | 9 | 141 | — |
 | `src/lib/captura.ts` | lib | 5 | 2 | 83 | — |
 | `src/lib/formato.ts` | lib | 0 | 24 | 37 | — |
 | `src/lib/horometro.ts` | lib | 2 | 3 | 42 | — |
 | `src/lib/inventario.ts` | lib | 2 | 6 | 114 | — |
 | `src/lib/offline-queue.ts` | lib | 4 | 6 | 378 | — |
-| `src/lib/operador.ts` | lib | 1 | 3 | 121 | — |
+| `src/lib/operador.ts` | lib | 1 | 3 | 123 | — |
 | `src/lib/ordenes.ts` | lib | 4 | 11 | 227 | — |
-| `src/lib/paneles.ts` | lib | 3 | 2 | 255 | — |
+| `src/lib/paneles.ts` | lib | 3 | 2 | 324 | — |
 | `src/lib/prediccion.ts` | lib | 3 | 8 | 222 | — |
 | `src/lib/qr.ts` | lib | 0 | 4 | 60 | — |
-| `src/lib/sesion.ts` | lib | 3 | 2 | 98 | — |
+| `src/lib/sesion.ts` | lib | 3 | 2 | 104 | — |
 | `src/lib/sondeo.ts` | lib | 0 | 4 | 41 | — |
-| `src/lib/usuarios.ts` | lib | 2 | 1 | 41 | — |
+| `src/lib/usuarios.ts` | lib | 2 | 1 | 45 | — |
 | `src/proxy.ts` | src | 0 | 0 | 138 | — |
 
 Diagramas: [backend](docs/diagramas/dependencias-backend.md) · [frontend](docs/diagramas/dependencias-frontend.md)

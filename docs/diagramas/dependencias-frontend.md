@@ -55,10 +55,12 @@ graph LR
     src_components_escaner_qr_tsx["components/escaner-qr.tsx"]
     src_components_registro_sw_tsx["components/registro-sw.tsx"]
     src_components_formulario_clave_tsx["components/formulario-clave.tsx"]
+    src_components_clave_temporal_tsx["components/clave-temporal.tsx"]
     src_components_acciones_orden_tsx["components/acciones-orden.tsx"]
     src_components_historial_orden_tsx["components/historial-orden.tsx"]
     src_components_repuestos_orden_tsx["components/repuestos-orden.tsx"]
     src_components_graficas_tsx["components/graficas.tsx"]
+    src_components_inicio_tsx["components/inicio.tsx"]
   end
   subgraph lib[lib]
     src_lib_formato_ts["lib/formato.ts"]
@@ -94,6 +96,7 @@ graph LR
   src_app_activos__id__componentes_page_tsx --> src_lib_formato_ts
   src_app_activos__id__componentes_page_tsx --> src_lib_prediccion_ts
   src_components_estado_tsx --> src_components_iconos_tsx
+  src_components_marco_tsx --> src_components_iconos_tsx
   src_components_marco_tsx --> src_lib_formato_ts
   src_components_pantalla_tsx --> src_components_arbol_navegacion_tsx
   src_components_pantalla_tsx --> src_components_avisos_cola_tsx
@@ -334,10 +337,13 @@ graph LR
   src_components_formulario_clave_tsx --> src_lib_api_ts
   src_app_operador_page_tsx --> src_components_boton_tsx
   src_app_operador_page_tsx --> src_components_campo_tsx
+  src_app_operador_page_tsx --> src_components_clave_temporal_tsx
   src_app_operador_page_tsx --> src_components_marco_tsx
   src_app_operador_page_tsx --> src_lib_api_ts
   src_app_operador_page_tsx --> src_lib_formato_ts
   src_app_operador_page_tsx --> src_lib_operador_ts
+  src_components_clave_temporal_tsx --> src_components_boton_tsx
+  src_components_clave_temporal_tsx --> src_components_campo_tsx
   src_app_ordenes__id__page_tsx --> src_components_acciones_orden_tsx
   src_app_ordenes__id__page_tsx --> src_components_estado_tsx
   src_app_ordenes__id__page_tsx --> src_components_historial_orden_tsx
@@ -384,9 +390,11 @@ graph LR
   src_app_panel_page_tsx --> src_components_estado_tsx
   src_app_panel_page_tsx --> src_components_graficas_tsx
   src_app_panel_page_tsx --> src_components_iconos_tsx
+  src_app_panel_page_tsx --> src_components_inicio_tsx
   src_app_panel_page_tsx --> src_components_marco_tsx
   src_app_panel_page_tsx --> src_components_pantalla_tsx
   src_app_panel_page_tsx --> src_components_riesgo_tsx
+  src_app_panel_page_tsx --> src_components_segmento_tsx
   src_app_panel_page_tsx --> src_lib_api_ts
   src_app_panel_page_tsx --> src_lib_auth_ts
   src_app_panel_page_tsx --> src_lib_formato_ts
@@ -399,6 +407,7 @@ graph LR
   src_lib_paneles_ts --> src_lib_inventario_ts
   src_app_panel_usuarios_page_tsx --> src_components_boton_tsx
   src_app_panel_usuarios_page_tsx --> src_components_campo_tsx
+  src_app_panel_usuarios_page_tsx --> src_components_clave_temporal_tsx
   src_app_panel_usuarios_page_tsx --> src_components_estado_tsx
   src_app_panel_usuarios_page_tsx --> src_components_marco_tsx
   src_app_panel_usuarios_page_tsx --> src_components_pantalla_tsx

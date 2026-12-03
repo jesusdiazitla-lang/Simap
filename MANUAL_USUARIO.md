@@ -96,7 +96,7 @@ página no puede leer, para que un script malicioso no pueda robarla.
 
 - La **cuenta de tu empresa** la crea quien opera SIMAP cuando se firma el servicio, desde su
   consola, junto con el primer usuario administrador. El sistema genera una contraseña temporal
-  que te entregan a ti y que conviene cambiar en cuanto entres.
+  que te entregan a ti y que **tendrás que cambiar al entrar** (ver 5.0.1).
 - **Tu usuario** lo da de alta el administrador de tu planta, que es también quien te asigna el rol.
 
 Si no puedes entrar o no recuerdas tu contraseña, esa es la persona a la que dirigirte. La pantalla
@@ -132,11 +132,12 @@ En el ordenador, el **menú está siempre a la izquierda**, agrupado por lo que 
 
 - **Inicio**: tu panel del turno.
 - **Campo**: escanear un equipo y, si eres operario, tus alertas.
-- **Mantenimiento**: órdenes de trabajo, riesgo de falla, alertas del sistema e inventario.
-- **Equipos**: la lista de equipos y, si administras la planta, dar de alta uno nuevo y el catálogo
-  de componentes.
-- **Supervisión**: las alertas y las lecturas por revisar.
-- **Administración**: el personal de la empresa y la configuración de la predicción.
+- **Operación**: órdenes de trabajo, alertas de campo, alertas del sistema, lecturas por revisar y
+  riesgo de falla. Lo que hay que atender hoy.
+- **Activos**: equipos, catálogo de componentes e inventario. Para dar de alta un equipo, el botón
+  **Nuevo equipo** está dentro de **Equipos**.
+- **Análisis**: el modelo de predicción (administrador).
+- **Administración**: el personal de la empresa.
 - **Mi cuenta**: cambiar tu contraseña.
 
 Solo ves las partes que tu rol puede usar. Pulsa el nombre de un grupo para plegarlo o desplegarlo;
@@ -147,9 +148,10 @@ desde ese lado. Se cierra al elegir una página, al tocar fuera o con el mismo b
 
 ### 3.6 Cómo se ve SIMAP
 
-La pantalla es deliberadamente sobria: gris neutro, cajas con borde, un solo color de acción. Está
-pensada para parecerse a las herramientas de mantenimiento que ya se usan en la industria, no para
-llamar la atención. Una herramienta de trabajo tiene que desaparecer detrás de la tarea.
+La pantalla es deliberadamente sobria: el menú en una columna oscura a la izquierda, el trabajo en
+tarjetas blancas sobre fondo gris y un solo color de acción. Está pensada para parecerse a las
+herramientas de mantenimiento que ya se usan en la industria, no para llamar la atención. Una
+herramienta de trabajo tiene que desaparecer detrás de la tarea.
 
 Tres cosas que sí notarás:
 
@@ -157,9 +159,11 @@ Tres cosas que sí notarás:
 - Funciona igual de bien con la **pantalla clara que con la oscura**, y cambia sola según la
   configuración de tu teléfono, porque la luz de una planta no es la misma en la sala de máquinas
   que en el patio.
-- El **azul** marca siempre lo que se puede pulsar, y solo eso. El verde, el ámbar y el rojo quedan
-  reservados para decir cómo está una máquina. Además, ningún estado se comunica solo con el color:
-  siempre lleva texto, para quien no distinga bien los tonos.
+- El **azul intenso** marca siempre lo que se puede pulsar, y solo eso. Los estados de una máquina
+  van en etiquetas redondeadas de color suave: verde (en servicio), azul claro (riesgo bajo o
+  informativo), ámbar, naranja y rojo según la gravedad. Ningún estado se comunica solo con el
+  color: siempre lleva texto, para quien no distinga bien los tonos.
+- Los **filtros** son pastillas redondeadas; la elegida se rellena de negro.
 
 ## 4. Roles y qué puede hacer cada uno
 
@@ -451,14 +455,35 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
 | Operario | Mi panel | **Mis lecturas recientes** y **Mis alertas** (lo que reportaste y en qué quedó) |
 | Técnico de taller | Panel del taller | **Cola del taller** (primero las fallas, la más antigua arriba) y **Mis trabajos recientes** |
 | Supervisor | Panel del supervisor | **Lo que espera tu revisión** (cuatro contadores), **Alertas de campo pendientes de revisión**, **Alertas del sistema por atender** y **Órdenes abiertas** |
-| Gerente | Panel del gerente | **Indicadores del periodo** con sus dos gráficas, **Equipos de mayor riesgo** y **Repuestos que más costaron** |
-| Administrador | Panel del administrador | Lo del supervisor, lo del gerente y **Estado de la plataforma** |
+| Gerente | Panel principal | **Requiere atención**, **Equipos de mayor riesgo**, **Indicadores del periodo**, **Tendencia de los últimos 12 meses** y **Repuestos que más costaron** |
+| Administrador | Panel principal | Lo del gerente, las alertas y órdenes del supervisor y **Estado de la plataforma** |
 
+- **Panel principal (gerente y administrador)**, de arriba abajo: primero lo que hay que hacer y
+  después cómo vamos.
+  - Debajo del título se lee qué estás mirando: planta, periodo con sus fechas y cuándo se actualizó.
+  - **Requiere atención:** seis contadores del estado **actual** (no dependen del periodo):
+    **Fallas abiertas** (con la antigüedad de la más vieja), **Equipos en riesgo alto** (cuántos no
+    tienen orden), **Alertas sin atender** (cuántas son de riesgo del modelo), **Por autorizar**
+    (reparaciones esperando cierre), **Lecturas por revisar** y **Repuestos bajo el mínimo**
+    (cuántos sin stock). Cada uno abre su lista. Un contador en cero queda en gris con ✓; si todos
+    están en cero se ve «Nada requiere atención ahora».
+  - **Equipos de mayor riesgo:** los cinco con más probabilidad de falla, con su barra, nivel,
+    confianza, la pieza que más pesa (**Causa probable**) y si ya tienen orden. **Crear OT**
+    (supervisor y administrador) crea la orden predictiva desde la alerta de riesgo del equipo, igual
+    que en **Alertas del sistema**; si ya hay orden, **Ver OT**.
+  - **Indicadores del periodo:** disponibilidad, MTBF, MTTR, **% planificado** y costo de
+    repuestos, cada uno comparado con el periodo anterior de la misma duración. La flecha ▲▼ dice si
+    subió o bajó y el color si eso es **bueno (verde) o malo (rojo)**: un MTTR que baja es verde, un
+    costo que sube es rojo. Debajo, una minigráfica de 12 meses (el mes en curso, discontinuo). El
+    **ⓘ** de cada indicador explica cómo se calcula. Con menos de 3 fallas el MTBF dice «datos
+    insuficientes», y sin consumos el costo muestra «—» en vez de RD$ 0.00.
+  - **Tendencia de los últimos 12 meses:** disponibilidad y costo mes a mes, sin importar el periodo.
 - **Filtros (supervisor, gerente y administrador):** arriba, **Planta**, y para quien ve
-  indicadores también **Desde** y **Hasta** → **Aplicar**. Sin fechas se muestran los últimos 12
-  meses; el periodo no puede pasar de 24. Los filtros quedan en la dirección de la página, así que
-  puedes guardarla o enviarla y se abre igual. **El filtro de planta ordena la vista; no cambia lo
-  que tu usuario puede ver.**
+  indicadores también el **Periodo**: **7 d · 30 d · 90 d · 12 m · Personalizado** (por defecto
+  30 d). Se aplica al pulsarlo, sin botón; con **Personalizado** eliges las fechas y pulsas **Ver este
+  rango**. El periodo no puede pasar de 24 meses. Los filtros quedan en la dirección de la página, así
+  que puedes guardarla o enviarla y se abre igual. **El filtro de planta ordena la vista; no cambia lo
+  que tu usuario puede ver** (lo recuerda el ⓘ de la barra).
 - **Cómo leer los indicadores del gerente:**
   - **Disponibilidad:** de todas las horas del periodo (24 por día, desde que SIMAP observa cada
     equipo), qué parte no estuvo parado. Debajo, la misma cifra sin contar los cambios planificados
@@ -473,8 +498,8 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
     trabajo planificado y fallas.
   - Las gráficas muestran la disponibilidad y el costo **mes a mes**. Pasa el cursor o el foco del
     teclado por un mes para ver su detalle; **Ver como tabla** muestra las mismas cifras en filas.
-- **Resultado:** si una sección no pudo cargarse, aparece su aviso y el resto del panel sigue
-  funcionando; vuelve a cargar la página en un momento.
+- **Resultado:** si una sección no pudo cargarse, aparece su aviso con **Reintentar** y el resto del
+  panel sigue funcionando.
 - **Errores habituales:**
   - *«Ese periodo no es válido»* → la fecha **Desde** es posterior a **Hasta**, o el periodo pasa de
     24 meses. Acórtalo.
@@ -526,6 +551,11 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
   cualquier otro donde tuvieras la sesión abierta, se cierra y habrá que volver a entrar.
 - **Por qué te pide la actual:** para que nadie pueda cambiarla aprovechando una sesión que dejaste
   abierta en un aparato compartido.
+- **Si entras con una contraseña temporal** (te acaban de dar de alta, o te la restablecieron),
+  SIMAP te lleva directamente a **Elige tu contraseña** y no te deja usar nada más hasta que la
+  cambies: el menú no aparece y cualquier otra pantalla te devuelve aquí. En «Contraseña actual»
+  escribe la temporal que te dieron. Es así porque esa clave la conoce también quien te la dio;
+  en cuanto pones la tuya, deja de conocerla. Si quien entró no eres tú, usa **Cerrar sesión**.
 - **Errores habituales:**
   - *«La contraseña actual no es correcta»* → aparece junto a ese campo. Tras cinco fallos seguidos
     hay que esperar un minuto, igual que al entrar.
@@ -540,6 +570,11 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
   entrar deberá cambiarla. Desde la misma lista puedes cambiarle el rol, darle una **Nueva clave** si
   se quedó fuera, o **Dar de baja** (no podrá entrar, su sesión abierta se cierra y lo que registró
   se conserva con su nombre).
+- **Nueva clave**: puedes **escribir tú la clave temporal** (al menos 12 caracteres), útil para
+  dictarla por teléfono, o dejar el campo vacío y pulsar **Generar clave** para que la cree SIMAP.
+  En los dos casos se muestra una sola vez, se cierran las sesiones abiertas de esa persona y, al
+  entrar, tendrá que cambiarla antes de hacer nada más. Mientras no lo haga, en la lista aparece con
+  la etiqueta **Clave temporal**.
 - No puedes quitarte a ti mismo el rol de administrador ni darte de baja, y la empresa nunca se
   queda sin un administrador activo: da de alta a otro antes.
 - **Catálogo de componentes** (**Equipos → Componentes** en el menú): las partes de los equipos que pueden
@@ -567,7 +602,7 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
 |---|---|
 | Dar de alta una empresa | Crea la empresa y su primer administrador. Devuelve una contraseña temporal |
 | Suspender / reactivar | Para una empresa que dejó de pagar. No borra nada |
-| Restablecer contraseña | Cuando el administrador de una planta se queda fuera. Cierra las sesiones que tuviera abiertas |
+| Restablecer clave | Cuando el administrador de una planta se queda fuera. Puedes escribir la clave temporal o dejar que SIMAP la genere. Cierra las sesiones que tuviera abiertas, y el administrador tendrá que cambiarla al entrar |
 | Renombrar | Corregir el nombre de un alta |
 | Bitácora | Ver todo lo anterior, con quién lo hizo y cuándo |
 | Cambiar mi contraseña | La tuya, desde **Tu cuenta**, al final de la consola. Queda en la bitácora |
@@ -576,10 +611,12 @@ cualquier momento, también con la orden cerrada. El **gerente** consulta las ó
 que esperar un minuto. Y tu sesión **no se renueva sola**: a los 30 minutos hay que volver a entrar.
 Es la cuenta con más poder del sistema, y una sesión corta reduce lo que vale una olvidada abierta.
 
-**Sobre la contraseña temporal.** La genera SIMAP, no tú, y **se muestra una sola vez**. Cópiala y
-entrégasela a la persona. No queda guardada en ningún sitio, así que si cierras el aviso sin
-copiarla tendrás que generar otra. Que no puedas elegirla es intencional: si pudieras, tendrías
-acceso permanente a la cuenta de tu cliente.
+**Sobre la contraseña temporal.** Al dar de alta una empresa la genera SIMAP; al restablecer, puedes
+escribirla tú (para dictarla por teléfono) o dejar el campo vacío y pulsar **Generar clave**. En
+los dos casos **se muestra una sola vez** y no queda guardada en ningún sitio, así que si cierras
+el aviso sin copiarla tendrás que generar otra. Y en los dos casos es **temporal**: el
+administrador del cliente no puede hacer nada en SIMAP hasta que la cambie por una suya, y desde
+ese momento tú ya no la conoces. Así nunca conservas acceso a la cuenta de tu cliente.
 
 **Qué NO puedes hacer, y por qué importa.** Desde la consola no se ven los equipos, las órdenes de
 trabajo, las lecturas ni las alertas de ningún cliente. Solo el nombre de la empresa, quién es su
@@ -714,6 +751,8 @@ En `http://<servidor>:8000/api/v1/health` aparece `"version"`.
 
 | Fecha | Versión | Cambios |
 |---|---|---|
+| 2026-11-21 | 0.12.0 | **Nuevo panel principal** para gerencia y administración (5.8): **Requiere atención** con seis contadores del estado actual, **Equipos de mayor riesgo** con **Crear OT**, indicadores comparados con el periodo anterior y con minigráfica de 12 meses (incluye **% planificado**), y tendencia anual. Periodo rápido **7 d · 30 d · 90 d · 12 m** (por defecto 30 d) aplicado al pulsarlo. **Menú reorganizado** por tarea (3.5): Operación, Activos y Análisis, sin entradas repetidas. |
+| 2026-11-21 | 0.11.0 | **Contraseñas temporales obligatorias de cambiar.** Quien entra con una clave que le dio otra persona (alta o restablecimiento) tiene que elegir la suya antes de usar SIMAP (5.0.1). El administrador de una planta (5.9) y el operador de SIMAP (5.10) pueden **escribir la clave temporal** al restablecer, para dictarla, o dejar que SIMAP la genere. **Nuevo aspecto**: menú en columna oscura, tarjetas blancas sobre fondo gris, filtros en pastilla y etiquetas de estado en color suave (3.6). |
 | 2026-10-29 | 0.10.1 | Correcciones de los indicadores del gerente (5.8). Si una lectura se confirma y después otra anterior se registra como reinicio del horómetro, las horas de la primera se recalculan: antes un mes podía perder horas y el siguiente ganarlas. Una lectura o una falla anotada con fecha anterior al alta del equipo adelanta sola desde cuándo se observa (5.8.1), así la utilización no pasa del 100 %. Las fechas y horas se muestran siempre en hora de Santo Domingo, aunque el aparato esté en otra zona. Una dirección que no existe muestra su propia página, «Esta página no existe», con un enlace al panel. |
 | 2026-10-28 | 0.10.0 | **Fase 5: paneles por rol.** Cada rol entra a su propio panel (5.8): el operario ve sus lecturas y alertas; el técnico, la cola del taller; el supervisor, lo que espera su revisión; el gerente, **disponibilidad, MTBF con su rango, MTTR y costo de repuestos** mes a mes, equipos de mayor riesgo y repuestos que más costaron; el administrador, además, el estado de la plataforma. Filtros de planta y periodo. El administrador puede adelantar desde cuándo se observa un equipo (5.8.1). Una orden predictiva cuenta su tiempo fuera de servicio desde que el equipo entra al taller. Protección reforzada del navegador y de la API, y una auditoría que recorre todas las pantallas comprobando que ninguna empresa ve datos de otra. Glosario ampliado. |
 | 2026-09-17 | 0.1.0 | Creación del proyecto: estructura base, página inicial y API de salud. |
