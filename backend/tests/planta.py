@@ -241,6 +241,26 @@ def entrar(client: TestClient, correo: str, password: str) -> Persona:
     )
 
 
+#: Clave que eligen las personas de prueba al cambiar la temporal del alta.
+PASSWORD_PROPIA = "clave-propia-de-prueba-2026"
+
+
+def entrar_cambiando_clave(client: TestClient, correo: str, temporal: str) -> Persona:
+    """Entra con la clave temporal del alta y la cambia, como hace cualquiera la primera vez.
+
+    Desde la revisión 0013 una sesión abierta con clave temporal solo sirve para cambiarla, así que
+    la persona de prueba que va a trabajar tiene que pasar antes por aquí.
+    """
+    temporal_sesion = entrar(client, correo, temporal)
+    resp = client.post(
+        "/api/v1/auth/cambiar-clave",
+        json={"password_actual": temporal, "password_nueva": PASSWORD_PROPIA},
+        headers={"Authorization": f"Bearer {temporal_sesion.token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    return entrar(client, correo, PASSWORD_PROPIA)
+
+
 def montar_planta(client: TestClient, monkeypatch: pytest.MonkeyPatch, nombre: str) -> Planta:
     correo_admin = f"{uuid4().hex}@example.com"
     salida = dar_de_alta(
@@ -262,5 +282,7 @@ def montar_planta(client: TestClient, monkeypatch: pytest.MonkeyPatch, nombre: s
             json={"nombre": rol.title(), "correo": correo, "rol": rol},
         )
         assert alta.status_code == 201, alta.text
-        planta.personas[rol] = entrar(client, correo, alta.json()["password_temporal"])
+        planta.personas[rol] = entrar_cambiando_clave(
+            client, correo, alta.json()["password_temporal"]
+        )
     return planta

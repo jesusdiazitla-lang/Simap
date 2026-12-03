@@ -3,9 +3,9 @@
 /**
  * Cambio de la contraseña propia de un usuario de empresa.
  *
- * Hace falta sobre todo para el administrador de cada planta: entra la primera vez con una clave
- * que generó SIMAP y que vio quien se la entregó. Hasta que la cambie, esa persona puede entrar en
- * su cuenta.
+ * Quien entra con una clave temporal (alta o restablecimiento) llega aquí obligatoriamente: hasta
+ * que la cambie, el servidor no le deja hacer nada más (revisión 0013). En ese caso la pantalla va
+ * sin menú y con un texto que explica por qué está aquí.
  *
  * Al terminar no se cierra la sesión de este aparato —el servidor la renueva con la clave nueva—,
  * pero sí las de cualquier otro, y la pantalla lo dice: es justo lo que espera quien la cambia
@@ -15,7 +15,6 @@
  * porque es una hoja más del árbol («Mi cuenta»).
  */
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { FormularioClave } from "@/components/formulario-clave";
@@ -31,7 +30,7 @@ export default function CambiarClavePage() {
 
   return (
     <Pantalla cargando="Cambiar contraseña">
-      {() => (
+      {(usuario) => (
         <div className="mx-auto w-full max-w-[30rem]">
           {hecho ? (
             <Panel titulo="Contraseña cambiada">
@@ -40,10 +39,20 @@ export default function CambiarClavePage() {
                   Desde ahora entras con la contraseña nueva. Este aparato sigue con la sesión
                   abierta; en cualquier otro donde la tuvieras abierta tendrás que volver a entrar.
                 </p>
-                <Link href="/panel" className={ENLACE}>
-                  Volver al panel
-                </Link>
+                {/* Recarga completa y no `Link`: la sesión en memoria todavía dice «clave temporal», y
+                    el panel volvería a mandar aquí. */}
+                <a href="/panel" className={ENLACE}>
+                  {usuario.debe_cambiar_clave ? "Entrar al panel" : "Volver al panel"}
+                </a>
               </div>
+            </Panel>
+          ) : usuario.debe_cambiar_clave ? (
+            <Panel
+              titulo="Elige tu contraseña"
+              descripcion="Entraste con una contraseña temporal que te dio otra persona. Antes de seguir, cámbiala por una que solo sepas tú."
+              pie="En «Contraseña actual» escribe la temporal que te dieron. La nueva debe tener al menos 12 caracteres."
+            >
+              <FormularioClave prefijo="clave" cambiar={cambiarClave} alTerminar={() => setHecho(true)} />
             </Panel>
           ) : (
             <Panel

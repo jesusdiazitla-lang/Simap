@@ -32,6 +32,12 @@ export type ErroresDeCampo = Readonly<Record<string, string>>;
  * Se distingue del `Error` genérico porque la pantalla tiene que tratar de forma distinta un 401
  * (credenciales), un 422 (campos concretos), un 429 (esperar) y una caída de red.
  */
+/** Pantalla donde se cambia la clave propia. A ella se manda a quien entra con una temporal. */
+export const RUTA_CAMBIO_CLAVE = "/panel/clave";
+
+/** Valor de `X-SIMAP-Motivo` en el 403 de una sesión con clave temporal (`app.core.auth`). */
+const MOTIVO_CAMBIO_CLAVE = "cambio-de-clave";
+
 export class ErrorApi extends Error {
   constructor(
     /** Código HTTP, o 0 cuando la petición no llegó a salir (red caída, servidor apagado). */
@@ -234,6 +240,20 @@ export async function llamar<T>(ruta: string, opciones: Opciones = {}): Promise<
         throw new ErrorApi(0, "No se pudo conectar con el servidor de SIMAP.");
       }
     }
+  }
+
+  // La sesión se abrió con una clave temporal: el servidor no deja hacer nada más que cambiarla.
+  // Se lleva allí a la persona en vez de enseñarle un «tu rol no puede» que no es verdad.
+  if (
+    resp.status === 403 &&
+    resp.headers.get("X-SIMAP-Motivo") === MOTIVO_CAMBIO_CLAVE &&
+    typeof window !== "undefined" &&
+    window.location.pathname !== RUTA_CAMBIO_CLAVE
+  ) {
+    // Recarga completa a propósito: esto no es un componente (no hay router), y la pantalla de
+    // destino tiene que volver a leer la sesión desde cero.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign(RUTA_CAMBIO_CLAVE);
   }
 
   await lanzarSiFalla(resp);

@@ -52,6 +52,14 @@ CLAIM_TIPO: Final = "typ"
 #: emitido en el mismo segundo que el cambio quedaría a un lado u otro de la frontera por azar.
 CLAIM_VERSION_CLAVE: Final = "ver"
 
+#: La sesión se abrió con una contraseña temporal (`usuarios.debe_cambiar_clave`).
+#:
+#: Mientras esté a `true` el token solo sirve para ver quién es uno y cambiar la clave; cualquier
+#: otra ruta responde 403 (ver `app.core.auth.get_claims`). Va en el token y no se consulta en la
+#: base en cada petición por la misma razón que el resto de reclamaciones: el token ya está
+#: firmado. Al cambiar la clave se emiten tokens nuevos sin ella.
+CLAIM_CAMBIO_CLAVE: Final = "cc"
+
 
 class ErrorDeToken(Exception):
     """El token no es válido: firma incorrecta, expirado, malformado o de tipo equivocado."""
@@ -70,6 +78,8 @@ class Claims:
     #: Ver `CLAIM_VERSION_CLAVE`. Cero para los tokens emitidos antes de que existiera: coincide
     #: con el valor por defecto de la columna, así que esas sesiones no se cortan al desplegar.
     version_clave: int = 0
+    #: Ver `CLAIM_CAMBIO_CLAVE`. Falso para los tokens emitidos antes de que existiera.
+    cambio_clave: bool = False
 
 
 def _hasher() -> PasswordHasher:
@@ -125,7 +135,9 @@ def generar_clave_temporal() -> str:
 
     La usan los dos planos: el operador al dar de alta una empresa o restablecer a su
     administrador, y el administrador de una planta al dar de alta o restablecer a su personal.
-    Quien la entrega no la elige, así que no conserva acceso a la cuenta una vez cambiada.
+    Al restablecer, quien la entrega puede escribirla en lugar de generarla; en los dos casos la
+    cuenta queda con `debe_cambiar_clave`, así que quien la dio pierde el acceso en cuanto el
+    titular entra y la cambia.
 
     `secrets` y no `random`: el segundo es predecible a partir de valores anteriores.
     """
@@ -144,6 +156,7 @@ def _crear_token(claims: Claims, expira_en: timedelta) -> str:
         CLAIM_TIPO: claims.tipo.value,
         "jti": claims.jti,
         CLAIM_VERSION_CLAVE: claims.version_clave,
+        CLAIM_CAMBIO_CLAVE: claims.cambio_clave,
         "iat": int(ahora.timestamp()),
         "exp": int((ahora + expira_en).timestamp()),
     }
@@ -152,18 +165,30 @@ def _crear_token(claims: Claims, expira_en: timedelta) -> str:
 
 
 def crear_token_de_acceso(
-    usuario_id: UUID, empresa_id: UUID, rol: Rol, version_clave: int = 0
+    usuario_id: UUID,
+    empresa_id: UUID,
+    rol: Rol,
+    version_clave: int = 0,
+    cambio_clave: bool = False,
 ) -> str:
     s = get_settings()
-    claims = Claims(usuario_id, empresa_id, rol, TipoToken.ACCESO, uuid4().hex, version_clave)
+    claims = Claims(
+        usuario_id, empresa_id, rol, TipoToken.ACCESO, uuid4().hex, version_clave, cambio_clave
+    )
     return _crear_token(claims, timedelta(minutes=s.jwt_access_expire_minutes))
 
 
 def crear_token_de_refresco(
-    usuario_id: UUID, empresa_id: UUID, rol: Rol, version_clave: int = 0
+    usuario_id: UUID,
+    empresa_id: UUID,
+    rol: Rol,
+    version_clave: int = 0,
+    cambio_clave: bool = False,
 ) -> str:
     s = get_settings()
-    claims = Claims(usuario_id, empresa_id, rol, TipoToken.REFRESCO, uuid4().hex, version_clave)
+    claims = Claims(
+        usuario_id, empresa_id, rol, TipoToken.REFRESCO, uuid4().hex, version_clave, cambio_clave
+    )
     return _crear_token(claims, timedelta(days=s.jwt_refresh_expire_days))
 
 
@@ -195,6 +220,7 @@ def decodificar_token(token: str, tipo_esperado: TipoToken = TipoToken.ACCESO) -
             tipo=tipo,
             jti=str(payload["jti"]),
             version_clave=int(payload.get(CLAIM_VERSION_CLAVE, 0)),
+            cambio_clave=bool(payload.get(CLAIM_CAMBIO_CLAVE, False)),
         )
     except (KeyError, ValueError, TypeError) as exc:
         raise ErrorDeToken("reclamaciones ausentes o malformadas") from exc

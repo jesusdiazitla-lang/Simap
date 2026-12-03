@@ -117,9 +117,11 @@ export async function renombrarEmpresa(id: string, nombre: string): Promise<Empr
   });
 }
 
-export async function restablecerClave(id: string): Promise<ClaveTemporal> {
+/** Clave temporal para el administrador. Con `dictada`, se usa esa; sin ella, la genera SIMAP. */
+export async function restablecerClave(id: string, dictada?: string): Promise<ClaveTemporal> {
   return llamar<ClaveTemporal>(`/operador/empresas/${id}/restablecer-clave`, {
     method: "POST",
+    cuerpo: dictada ? { password_temporal: dictada } : undefined,
     sinRefrescar: true,
   });
 }

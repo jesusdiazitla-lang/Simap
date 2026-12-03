@@ -76,6 +76,21 @@ class UsuarioOut(_Estricto):
     correo: str
     rol: Rol
     creado_en: datetime
+    #: La clave es temporal: la interfaz lleva a cambiarla antes de dejar hacer nada más.
+    debe_cambiar_clave: bool = False
+
+
+class RestablecerClaveRequest(_Estricto):
+    """Cuerpo opcional de los restablecimientos (por el administrador o por el operador).
+
+    Sin `password_temporal`, el servidor genera una. Con ella, se usa la que se escribió: sirve para
+    dictarla por teléfono a quien se quedó fuera. En los dos casos la cuenta queda obligada a
+    cambiarla al entrar, así que quien la eligió no conserva el acceso.
+    """
+
+    password_temporal: str | None = Field(
+        default=None, min_length=MIN_PASSWORD, max_length=MAX_PASSWORD
+    )
 
 
 class SesionResponse(_Estricto):

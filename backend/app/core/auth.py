@@ -58,6 +58,17 @@ NO_AUTENTICADO = HTTPException(
 )
 
 
+#: Respuesta de cualquier ruta pedida con una sesión abierta con contraseña temporal. 403 y no 401:
+#: la sesión es válida, y un 401 haría que el cliente intentara renovarla en bucle. La cabecera
+#: permite al frontend distinguir este 403 de un «tu rol no puede» sin comparar textos.
+MOTIVO_CAMBIO_CLAVE = "cambio-de-clave"
+CAMBIO_CLAVE_PENDIENTE = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="Tienes que cambiar tu contraseña temporal antes de seguir.",
+    headers={"X-SIMAP-Motivo": MOTIVO_CAMBIO_CLAVE},
+)
+
+
 def token_desde_cabecera(authorization: str | None) -> str | None:
     """Extrae el token de `Authorization: Bearer <token>`, o None si no encaja."""
     if not authorization:
@@ -68,11 +79,14 @@ def token_desde_cabecera(authorization: str | None) -> str | None:
     return valor
 
 
-async def get_claims(
+async def get_claims_con_clave_temporal(
     simap_access: Annotated[str | None, Cookie(alias=COOKIE_ACCESO)] = None,
     authorization: Annotated[str | None, Header()] = None,
 ) -> Claims:
-    """Extrae y verifica el token de acceso del request.
+    """Extrae y verifica el token de acceso del request, aunque la clave sea temporal.
+
+    Solo la usan las dos rutas que necesita quien entra con una contraseña temporal: saber quién es
+    (`/auth/yo`) y cambiarla (`/auth/cambiar-clave`). Todas las demás pasan por `get_claims`.
 
     La cookie httpOnly es la vía principal, porque es la que usa el frontend y la que no puede leer
     un XSS. Se acepta además `Authorization: Bearer` para clientes que no son navegador (tests,
@@ -87,6 +101,21 @@ async def get_claims(
         raise NO_AUTENTICADO from exc
     # Desde aquí cada línea del registro de esta petición dice de qué empresa y de quién es.
     registro.anotar_usuario(claims.empresa_id, claims.usuario_id)
+    return claims
+
+
+async def get_claims(
+    claims: Annotated[Claims, Depends(get_claims_con_clave_temporal)],
+) -> Claims:
+    """Reclamaciones del request para cualquier ruta del plano de datos.
+
+    Rechaza con 403 las sesiones abiertas con una contraseña temporal: hasta que la persona elija la
+    suya, quien se la dio (su administrador o el operador de SIMAP) también la conoce, y la cuenta
+    no debe servir para trabajar. Se impone aquí, en el servidor, y no solo con una redirección en
+    la interfaz, porque la API se puede llamar sin pasar por ella.
+    """
+    if claims.cambio_clave:
+        raise CAMBIO_CLAVE_PENDIENTE
     return claims
 
 
@@ -144,6 +173,7 @@ async def get_claims_operador_refresco(
 
 
 ClaimsActuales = Annotated[Claims, Depends(get_claims)]
+ClaimsConClaveTemporal = Annotated[Claims, Depends(get_claims_con_clave_temporal)]
 ClaimsDeRefresco = Annotated[Claims, Depends(get_claims_refresco)]
 ClaimsOperadorActuales = Annotated[ClaimsOperador, Depends(get_claims_operador)]
 ClaimsOperadorDeRefresco = Annotated[ClaimsOperador, Depends(get_claims_operador_refresco)]

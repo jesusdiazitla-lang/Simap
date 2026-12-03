@@ -5,8 +5,9 @@
  * baja.
  *
  * La contraseña de cada alta la genera SIMAP y se muestra **una sola vez**, igual que hace la consola
- * del operador: quien da de alta a alguien no la elige, así que no conserva acceso a esa cuenta una
- * vez que la persona la cambia. Si se pierde antes de entregarla, se genera otra.
+ * del operador. Al restablecer, el administrador puede dictar una temporal o dejar que se genere. En
+ * los dos casos la persona tiene que cambiarla al entrar, así que quien se la dio no conserva el
+ * acceso (revisión 0013).
  *
  * Dar de baja no borra a nadie: sus lecturas y alertas siguen firmadas con su nombre. Solo deja de
  * poder entrar, y su sesión abierta en cualquier teléfono deja de renovarse.
@@ -16,6 +17,7 @@ import { useEffect, useState } from "react";
 
 import { Boton } from "@/components/boton";
 import { Campo } from "@/components/campo";
+import { ClaveTemporal } from "@/components/clave-temporal";
 import { Insignia } from "@/components/estado";
 import { Panel } from "@/components/marco";
 import { Esqueleto, Pantalla } from "@/components/pantalla";
@@ -95,8 +97,8 @@ function ClaveUnaVez({ datos, alCerrar }: { readonly datos: PersonaConClave; rea
     <section role="status" className="rounded-[var(--radius-control)] border-2 border-accion bg-superficie px-5 py-5 sm:px-6">
       <h2 className="text-[1.0625rem] font-semibold text-texto">Contraseña temporal de {datos.usuario.nombre}</h2>
       <p className="max-w-[65ch] pt-1 text-[0.9375rem] leading-6 text-texto-suave">
-        Entrégasela a esa persona. Solo se muestra ahora: no se guarda en ningún sitio. Al entrar
-        deberá cambiarla desde su panel.
+        Entrégasela a esa persona. Solo se muestra ahora: no se guarda en ningún sitio. Al entrar,
+        SIMAP le pedirá cambiarla antes de dejarle hacer nada más.
       </p>
       <div className="flex flex-wrap items-center gap-3 pt-4">
         <code className="rounded-[var(--radius-control)] border border-borde-fuerte bg-superficie-alterna px-3 py-2 font-mono text-[1.0625rem] tracking-wide text-texto select-all">
@@ -201,6 +203,7 @@ function FilaPersona({
   const [enCurso, setEnCurso] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmarBaja, setConfirmarBaja] = useState(false);
+  const [restableciendo, setRestableciendo] = useState(false);
 
   async function hacer(accion: () => Promise<void>): Promise<void> {
     setEnCurso(true);
@@ -212,6 +215,7 @@ function FilaPersona({
     } finally {
       setEnCurso(false);
       setConfirmarBaja(false);
+      setRestableciendo(false);
     }
   }
 
@@ -226,6 +230,9 @@ function FilaPersona({
           </span>
           {esYo ? <Insignia tono="neutro">Tú</Insignia> : null}
           {!persona.activo ? <Insignia tono="neutro">De baja</Insignia> : null}
+          {persona.activo && persona.debe_cambiar_clave ? (
+            <Insignia tono="aviso">Clave temporal</Insignia>
+          ) : null}
         </p>
         <p className="text-[0.875rem] text-texto-suave [overflow-wrap:anywhere]">{persona.correo}</p>
         <p className="text-[0.8125rem] text-texto-tenue">Desde el {fecha(persona.creado_en)}</p>
@@ -249,7 +256,21 @@ function FilaPersona({
             </option>
           ))}
         </select>
-        {esYo ? null : confirmarBaja ? (
+        {esYo ? null : restableciendo ? (
+          <ClaveTemporal
+            id={`clave-${persona.id}`}
+            para={persona.nombre}
+            enCurso={enCurso}
+            alCancelar={() => setRestableciendo(false)}
+            alConfirmar={(dictada) =>
+              void hacer(async () => {
+                const r = await restablecerClavePersona(persona.id, dictada);
+                alCambiar(r.usuario);
+                alClave(r);
+              })
+            }
+          />
+        ) : confirmarBaja ? (
           <div className="flex flex-col gap-2 rounded-[var(--radius-control)] border border-estado-aviso p-2">
             <p className="text-[0.8125rem] leading-5 text-texto">
               No podrá entrar, y su sesión abierta se cerrará. Lo que registró se conserva.
@@ -267,7 +288,7 @@ function FilaPersona({
           <div className="grid grid-cols-2 gap-2">
             {persona.activo ? (
               <>
-                <Boton tipo="button" variante="secundario" deshabilitado={enCurso} onClick={() => void hacer(async () => alClave(await restablecerClavePersona(persona.id)))}>
+                <Boton tipo="button" variante="secundario" deshabilitado={enCurso} onClick={() => setRestableciendo(true)}>
                   Nueva clave
                 </Boton>
                 <Boton tipo="button" variante="secundario" deshabilitado={enCurso} onClick={() => setConfirmarBaja(true)}>

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.rbac import requiere_roles
 from app.core.security import Claims, Rol
 from app.db.deps import SesionDB
+from app.schemas.auth import RestablecerClaveRequest
 from app.schemas.usuario import (
     UsuarioConClave,
     UsuarioCrear,
@@ -69,10 +70,18 @@ async def editar(
 
 @router.post("/{usuario_id}/restablecer-clave", response_model=UsuarioConClave)
 async def restablecer_clave(
-    usuario_id: UUID, _: Administrador, session: SesionDB
+    usuario_id: UUID,
+    _: Administrador,
+    session: SesionDB,
+    datos: RestablecerClaveRequest | None = None,
 ) -> UsuarioConClave:
+    """Clave temporal nueva, escrita por el administrador o generada; se cambia al entrar."""
     try:
-        usuario, clave = await servicio.restablecer_clave(session, usuario_id=usuario_id)
+        usuario, clave = await servicio.restablecer_clave(
+            session,
+            usuario_id=usuario_id,
+            password=datos.password_temporal if datos else None,
+        )
     except servicio.UsuarioNoEncontrado as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NO_ENCONTRADO) from exc
     return UsuarioConClave(

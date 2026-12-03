@@ -24,7 +24,7 @@ from app.core.auth import (
 from app.core.config import get_settings
 from app.db.deps import SesionOperador
 from app.models.empresa import Empresa
-from app.schemas.auth import CambioClaveRequest
+from app.schemas.auth import CambioClaveRequest, RestablecerClaveRequest
 from app.schemas.operador import (
     AltaEmpresaRequest,
     AsientoBitacora,
@@ -329,16 +329,25 @@ async def reactivar(
 
 @router.post("/empresas/{empresa_id}/restablecer-clave", response_model=ClaveTemporalResponse)
 async def restablecer_clave(
-    empresa_id: str, claims: ClaimsOperadorActuales, session: SesionOperador
+    empresa_id: str,
+    claims: ClaimsOperadorActuales,
+    session: SesionOperador,
+    datos: RestablecerClaveRequest | None = None,
 ) -> ClaveTemporalResponse:
     """Genera una contraseña temporal para el administrador de una empresa.
 
     Es el caso de soporte más frecuente y también el más delicado: quien lo ejecuta obtiene acceso
     a la cuenta de un cliente hasta que ese cliente la cambie. Queda registrado en la bitácora.
+
+    El operador puede escribir la clave (para dictarla) o dejar que se genere. El administrador
+    tiene que cambiarla al entrar: hasta entonces su sesión no sirve para nada más.
     """
     try:
         admin, password = await servicio.restablecer_clave_administrador(
-            session, operador_id=claims.operador_id, empresa_id=_uuid(empresa_id)
+            session,
+            operador_id=claims.operador_id,
+            empresa_id=_uuid(empresa_id),
+            password=datos.password_temporal if datos else None,
         )
     except servicio.EmpresaNoEncontrada as exc:
         raise NO_ENCONTRADA from exc

@@ -66,6 +66,11 @@ class Usuario(IdUUID, Base):
     creado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_ahora
     )
+    #: La contraseña actual la puso otra persona (alta o restablecimiento) y hay que cambiarla al
+    #: entrar. Mientras sea verdadero, la sesión solo sirve para cambiarla (revisión 0013).
+    debe_cambiar_clave: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     def __repr__(self) -> str:
         return f"<Usuario {self.correo!r} rol={self.rol}>"

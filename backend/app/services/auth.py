@@ -81,10 +81,15 @@ def _sesion_para(usuario: Usuario) -> Sesion:
     # `or 0` porque un objeto recién creado y aún sin flush no tiene el valor por defecto de la
     # columna: SQLAlchemy lo rellena al insertar.
     version = usuario.version_clave or 0
+    # La marca de clave temporal viaja en los dos tokens: al refrescar se vuelve a leer de la base,
+    # así que una sesión no la pierde renovándose, solo cambiando la clave.
+    temporal = bool(usuario.debe_cambiar_clave)
     return Sesion(
         usuario=usuario,
-        token_acceso=crear_token_de_acceso(usuario.id, usuario.empresa_id, rol, version),
-        token_refresco=crear_token_de_refresco(usuario.id, usuario.empresa_id, rol, version),
+        token_acceso=crear_token_de_acceso(usuario.id, usuario.empresa_id, rol, version, temporal),
+        token_refresco=crear_token_de_refresco(
+            usuario.id, usuario.empresa_id, rol, version, temporal
+        ),
         expira_en_segundos=s.jwt_access_expire_minutes * 60,
     )
 
@@ -350,6 +355,8 @@ async def cambiar_password(
 
     usuario.password_hash = hash_password(password_nueva)
     usuario.version_clave = usuario.version_clave + 1
+    # Ya la eligió el titular: se acaba la restricción de la clave temporal.
+    usuario.debe_cambiar_clave = False
     await session.flush()
     await limites.olvidar(almacen, claves)
     return _sesion_para(usuario)

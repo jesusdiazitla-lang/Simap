@@ -20,11 +20,11 @@ from app.core.auth import (
     COOKIE_ACCESO,
     COOKIE_PISTA_SESION,
     COOKIE_REFRESCO,
-    ClaimsActuales,
+    ClaimsConClaveTemporal,
     ClaimsDeRefresco,
 )
 from app.core.config import get_settings
-from app.db.deps import SesionDB, SesionSinTenant
+from app.db.deps import SesionDBConClaveTemporal, SesionSinTenant
 from app.schemas.auth import CambioClaveRequest, LoginRequest, SesionResponse, UsuarioOut
 from app.services import auth as servicio
 from app.services.limites import DemasiadosIntentos
@@ -192,12 +192,15 @@ async def logout(almacen: Almacen, request: Request, response: Response) -> Resp
 @router.post("/cambiar-clave", response_model=SesionResponse)
 async def cambiar_clave(
     datos: CambioClaveRequest,
-    claims: ClaimsActuales,
-    session: SesionDB,
+    claims: ClaimsConClaveTemporal,
+    session: SesionDBConClaveTemporal,
     almacen: Almacen,
     response: Response,
 ) -> SesionResponse:
     """Cambia la contraseña de quien tiene la sesión y cierra sus demás sesiones.
+
+    Es una de las dos rutas que admite una sesión con clave temporal (la otra es `/yo`):
+    cambiarla es justo lo que esa sesión tiene que hacer.
 
     Responde con cookies nuevas: este aparato sigue dentro con tokens emitidos ya con la clave
     nueva, y los demás dejan de poder renovar. Cuelga de `/auth` a propósito, para que el navegador
@@ -229,7 +232,7 @@ async def cambiar_clave(
 
 
 @router.get("/yo", response_model=UsuarioOut)
-async def yo(claims: ClaimsActuales, session: SesionDB) -> UsuarioOut:
+async def yo(claims: ClaimsConClaveTemporal, session: SesionDBConClaveTemporal) -> UsuarioOut:
     """Devuelve el usuario de la sesión actual.
 
     La interfaz lo usa al cargar para saber a qué panel llevar al usuario. Va con `get_db` (y no con

@@ -60,6 +60,8 @@ async def crear(
         correo=correo.strip().lower(),
         password_hash=hash_password(password),
         rol=rol.value,
+        # La clave la generó el servidor y la ve quien da el alta: hay que cambiarla al entrar.
+        debe_cambiar_clave=True,
     )
     try:
         async with session.begin_nested():
@@ -128,15 +130,19 @@ async def editar(
     return usuario
 
 
-async def restablecer_clave(session: AsyncSession, *, usuario_id: UUID) -> tuple[Usuario, str]:
+async def restablecer_clave(
+    session: AsyncSession, *, usuario_id: UUID, password: str | None = None
+) -> tuple[Usuario, str]:
     """Contraseña temporal nueva para alguien de la planta que se quedó fuera.
 
-    Cierra además sus sesiones abiertas: restablecer suele pedirse cuando alguien perdió el control
-    de su cuenta.
+    `password` permite al administrador escribirla (para dictarla); si no llega, se genera. En los
+    dos casos la persona tendrá que cambiarla al entrar. Cierra además sus sesiones abiertas:
+    restablecer suele pedirse cuando alguien perdió el control de su cuenta.
     """
     usuario = await _obtener(session, usuario_id)
-    password = generar_clave_temporal()
+    password = password or generar_clave_temporal()
     usuario.password_hash = hash_password(password)
+    usuario.debe_cambiar_clave = True
     usuario.version_clave = usuario.version_clave + 1
     await session.flush()
     return usuario, password

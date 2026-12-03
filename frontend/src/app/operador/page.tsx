@@ -10,6 +10,8 @@
  *
  * La contraseña temporal aparece **una sola vez**, al crear la empresa o al restablecerla. No se
  * guarda en claro en ningún sitio, así que si se cierra el aviso sin copiarla hay que generar otra.
+ * Al restablecer, el operador puede dictarla (para darla por teléfono) o dejar que se genere; el
+ * administrador tiene que cambiarla al entrar, y hasta entonces no puede hacer nada más.
  */
 
 import Link from "next/link";
@@ -19,6 +21,7 @@ import { z } from "zod";
 
 import { Boton } from "@/components/boton";
 import { Campo } from "@/components/campo";
+import { ClaveTemporal as FormularioClaveTemporal } from "@/components/clave-temporal";
 import { EtiquetaConsola, FechaHora, Marco, Panel } from "@/components/marco";
 import { ErrorApi } from "@/lib/api";
 import { ZONA } from "@/lib/formato";
@@ -59,6 +62,8 @@ export default function ConsolaPage() {
   const [error, setError] = useState<string | null>(null);
   const [clave, setClave] = useState<ClaveTemporal | null>(null);
   const [ocupada, setOcupada] = useState<string | null>(null);
+  /** Empresa a cuyo administrador se le está restableciendo la clave. */
+  const [restableciendo, setRestableciendo] = useState<EmpresaResumen | null>(null);
 
   const recargar = useCallback(async (signal?: AbortSignal): Promise<void> => {
     const [lista, asientos] = await Promise.all([listarEmpresas(signal), leerBitacora(signal)]);
@@ -155,6 +160,22 @@ export default function ConsolaPage() {
 
         {clave !== null ? <AvisoClave clave={clave} onCerrar={() => setClave(null)} /> : null}
 
+        {restableciendo !== null ? (
+          <FormularioClaveTemporal
+            id={`empresa-${restableciendo.id}`}
+            para={`el administrador de ${restableciendo.nombre}${restableciendo.admin_correo ? ` (${restableciendo.admin_correo})` : ""}`}
+            enCurso={ocupada === restableciendo.id}
+            alCancelar={() => setRestableciendo(null)}
+            alConfirmar={(dictada) => {
+              const empresa = restableciendo;
+              void conEmpresa(empresa.id, async () => {
+                setClave(await restablecerClave(empresa.id, dictada));
+                setRestableciendo(null);
+              });
+            }}
+          />
+        ) : null}
+
         <FormularioAlta
           onCreada={async (nueva) => {
             setClave(nueva);
@@ -167,9 +188,10 @@ export default function ConsolaPage() {
           ocupada={ocupada}
           onSuspender={(e) => conEmpresa(e.id, () => cambiarEstado(e.id, !e.activa))}
           onRenombrar={(e, nombre) => conEmpresa(e.id, () => renombrarEmpresa(e.id, nombre))}
-          onRestablecer={(e) =>
-            conEmpresa(e.id, async () => setClave(await restablecerClave(e.id)))
-          }
+          onRestablecer={(e) => {
+            setClave(null);
+            setRestableciendo(e);
+          }}
         />
 
         <Bitacora asientos={bitacora} />

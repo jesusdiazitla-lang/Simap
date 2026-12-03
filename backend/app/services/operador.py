@@ -225,6 +225,8 @@ async def dar_de_alta_empresa(
         correo=admin_correo,
         password_hash=hash_password(password),
         rol=Rol.ADMINISTRADOR.value,
+        # La ve quien opera SIMAP: el administrador del cliente la cambia al entrar.
+        debe_cambiar_clave=True,
     )
     session.add(admin)
     try:
@@ -346,7 +348,7 @@ async def renombrar_empresa(
 
 
 async def restablecer_clave_administrador(
-    session: AsyncSession, *, operador_id: UUID, empresa_id: UUID
+    session: AsyncSession, *, operador_id: UUID, empresa_id: UUID, password: str | None = None
 ) -> tuple[Usuario, str]:
     """Genera una contraseña temporal para el administrador de una empresa.
 
@@ -370,8 +372,11 @@ async def restablecer_clave_administrador(
     if admin is None:
         raise SinAdministrador(str(empresa_id))
 
-    password = generar_clave_temporal()
+    # Escrita por el operador (para dictarla) o generada. En los dos casos, temporal: el
+    # administrador tiene que cambiarla al entrar, y desde ese momento el operador ya no la conoce.
+    password = password or generar_clave_temporal()
     admin.password_hash = hash_password(password)
+    admin.debe_cambiar_clave = True
     # Cierra las sesiones abiertas con la clave anterior. Restablecer suele pedirse porque alguien
     # perdió el control de la cuenta: si esas sesiones siguieran renovándose siete días, el
     # restablecimiento no echaría a nadie. Ver la revisión 0004.

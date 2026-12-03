@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import requiere_base
-from tests.planta import PASSWORD_ADMIN, entrar, montar_planta
+from tests.planta import PASSWORD_ADMIN, entrar, entrar_cambiando_clave, montar_planta
 
 pytestmark = requiere_base
 
@@ -112,7 +112,7 @@ def test_la_empresa_nunca_se_queda_sin_administrador(
         "/usuarios",
         json={"nombre": "Segunda", "correo": correo, "rol": "administrador"},
     )
-    segunda = entrar(client, correo, alta.json()["password_temporal"])
+    segunda = entrar_cambiando_clave(client, correo, alta.json()["password_temporal"])
     # ...con dos administradores sí puede.
     ok = planta.pedir(segunda, "PATCH", f"/usuarios/{planta.admin.id}", json={"rol": "gerente"})
     assert ok.status_code == 200

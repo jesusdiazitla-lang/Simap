@@ -17,7 +17,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { ErrorApi } from "@/lib/api";
+import { ErrorApi, RUTA_CAMBIO_CLAVE } from "@/lib/api";
 import { salir, usuarioActual, type Rol, type Usuario } from "@/lib/auth";
 import {
   guardarSesion,
@@ -54,6 +54,12 @@ export function useSesion(roles?: readonly Rol[]): EstadoSesion {
         if (usuario === null) {
           const destino = `${ruta}${window.location.search}`;
           router.replace(`/login?next=${encodeURIComponent(destino)}`);
+          return;
+        }
+        // Clave temporal: lo único que puede hacer es cambiarla. No se guarda la sesión para uso
+        // sin red ni se arranca la cola, que el servidor rechazaría igualmente.
+        if (usuario.debe_cambiar_clave && ruta !== RUTA_CAMBIO_CLAVE) {
+          router.replace(RUTA_CAMBIO_CLAVE);
           return;
         }
         await guardarSesion(usuario);

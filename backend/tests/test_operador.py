@@ -46,6 +46,7 @@ from app.db.session import (
 )
 from app.main import app
 from tests.conftest import URL_APP, URL_DUENO, dar_de_alta, requiere_base
+from tests.planta import entrar_cambiando_clave
 
 T = TypeVar("T")
 
@@ -365,6 +366,47 @@ def test_restablecer_la_clave_del_administrador(
     )
 
 
+def test_el_operador_dicta_una_clave_temporal_al_administrador(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El caso de soporte: el administrador perdió su clave y el operador le dicta una temporal.
+
+    Con ella el administrador solo puede cambiarla; hasta entonces el resto de la API le responde
+    403. Así el operador deja de conocer la clave en cuanto el cliente entra.
+    """
+    correo_op = _crear_operador(monkeypatch)
+    assert _entrar_como_operador(client, correo_op).status_code == 200
+    correo_admin = f"{uuid4().hex}@cliente.example.com"
+    alta = client.post(
+        "/api/v1/operador/empresas",
+        json={
+            "empresa": f"Cliente {uuid4().hex[:6]}",
+            "admin_nombre": "Admin del cliente",
+            "admin_correo": correo_admin,
+        },
+    )
+    assert alta.status_code == 201, alta.text
+    empresas = client.get("/api/v1/operador/empresas").json()
+    empresa = next(e for e in empresas if e["admin_correo"] == correo_admin)
+
+    dictada = "dictada-por-telefono-2026"
+    reset = client.post(
+        f"/api/v1/operador/empresas/{empresa['id']}/restablecer-clave",
+        json={"password_temporal": dictada},
+    )
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["password_temporal"] == dictada
+
+    client.cookies.clear()
+    login = client.post("/api/v1/auth/login", json={"correo": correo_admin, "password": dictada})
+    assert login.status_code == 200
+    assert login.json()["usuario"]["debe_cambiar_clave"] is True
+    assert client.get("/api/v1/usuarios").status_code == 403
+
+    admin = entrar_cambiando_clave(client, correo_admin, dictada)
+    assert client.get("/api/v1/usuarios", headers=admin.cabeceras).status_code == 200
+
+
 def test_toda_accion_queda_en_la_bitacora(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -536,7 +578,6 @@ def test_alta_desde_la_consola_siembra_el_catalogo_y_cuenta_equipos(
     El rol del operador puede INSERTAR componentes y contar `activos` por empresa, pero no leer
     ninguno de los dos: eso lo prueban las pruebas de `test_aislamiento_fase2.py` contra la base.
     """
-    from app.core.auth import COOKIE_ACCESO as _ACCESO
     from app.models.componente import PLANTILLA_INICIAL
 
     correo_op = _crear_operador(monkeypatch)
@@ -553,11 +594,10 @@ def test_alta_desde_la_consola_siembra_el_catalogo_y_cuenta_equipos(
     assert alta.status_code == 201, alta.text
     clave = alta.json()["password_temporal"]
 
-    # El administrador del cliente entra y encuentra su catálogo, y da de alta dos equipos.
-    login = client.post("/api/v1/auth/login", json={"correo": correo_admin, "password": clave})
-    assert login.status_code == 200
-    cabeceras = {"Authorization": f"Bearer {client.cookies.get(_ACCESO)}"}
-    client.cookies.clear()
+    # El administrador del cliente entra (cambiando la clave temporal, como la primera vez de
+    # cualquiera), encuentra su catálogo y da de alta dos equipos.
+    admin = entrar_cambiando_clave(client, correo_admin, clave)
+    cabeceras = {"Authorization": f"Bearer {admin.token}"}
     catalogo = client.get("/api/v1/componentes", headers=cabeceras).json()
     assert {c["nombre"] for c in catalogo} == {n for n, _ in PLANTILLA_INICIAL}
     ids = [

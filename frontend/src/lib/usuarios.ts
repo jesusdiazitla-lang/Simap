@@ -15,6 +15,8 @@ export interface Persona {
   readonly rol: Rol;
   readonly activo: boolean;
   readonly creado_en: string;
+  /** Aún no ha cambiado la clave temporal que se le dio. */
+  readonly debe_cambiar_clave?: boolean;
 }
 
 export interface PersonaConClave {
@@ -41,8 +43,10 @@ export async function editarPersona(
   return llamar<Persona>(`/usuarios/${encodeURIComponent(id)}`, { method: "PATCH", cuerpo: cambios });
 }
 
-export async function restablecerClavePersona(id: string): Promise<PersonaConClave> {
+/** Clave temporal nueva. Con `dictada`, se usa esa; sin ella, la genera el servidor. */
+export async function restablecerClavePersona(id: string, dictada?: string): Promise<PersonaConClave> {
   return llamar<PersonaConClave>(`/usuarios/${encodeURIComponent(id)}/restablecer-clave`, {
     method: "POST",
+    cuerpo: dictada ? { password_temporal: dictada } : undefined,
   });
 }

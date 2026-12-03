@@ -1,8 +1,9 @@
 """Esquemas de la gestión de usuarios por el administrador de la planta (RF-03).
 
-La contraseña no se acepta en ninguna entrada: la genera el servidor y se entrega una sola vez,
-igual que hace la consola del operador con los administradores. Quien da de alta a alguien no elige
-su clave, así que no conserva acceso a esa cuenta una vez cambiada.
+En el alta la contraseña la genera el servidor y se entrega una sola vez, igual que hace la consola
+del operador con los administradores. Al restablecer, el administrador puede escribirla
+(`app.schemas.auth.RestablecerClaveRequest`). En los dos casos la cuenta queda con
+`debe_cambiar_clave`: quien la dio no conserva el acceso una vez que el titular la cambia.
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ class UsuarioDeEmpresaOut(BaseModel):
     rol: Rol
     activo: bool
     creado_en: datetime
+    #: Sigue con la clave temporal: todavía no ha entrado a cambiarla.
+    debe_cambiar_clave: bool = False
 
 
 class UsuarioConClave(BaseModel):

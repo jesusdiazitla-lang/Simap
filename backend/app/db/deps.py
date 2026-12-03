@@ -16,7 +16,7 @@ from uuid import UUID
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import ClaimsActuales
+from app.core.auth import ClaimsActuales, ClaimsConClaveTemporal
 from app.core.security import Claims
 from app.db.session import (
     get_estrategia_tenant,
@@ -42,6 +42,20 @@ async def get_db(claims: ClaimsActuales) -> AsyncIterator[AsyncSession]:
     async with sessionmaker() as session:
         async with session.begin():
             await estrategia.fijar_empresa(session, claims.empresa_id)
+            yield session
+
+
+async def get_db_con_clave_temporal(
+    claims: ClaimsConClaveTemporal,
+) -> AsyncIterator[AsyncSession]:
+    """Como `get_db`, pero también para sesiones abiertas con una contraseña temporal.
+
+    Solo la usan `/auth/yo` y `/auth/cambiar-clave`. El tenant se fija igual: lo único que cambia es
+    que no se rechaza la sesión por tener la clave pendiente de cambio.
+    """
+    async with get_sessionmaker()() as session:
+        async with session.begin():
+            await get_estrategia_tenant().fijar_empresa(session, claims.empresa_id)
             yield session
 
 
@@ -130,6 +144,7 @@ async def permitir_busqueda_por_correo(session: AsyncSession, correo: str) -> No
 
 #: Alias para anotar rutas sin repetir el Depends en cada firma.
 SesionDB = Annotated[AsyncSession, Depends(get_db)]
+SesionDBConClaveTemporal = Annotated[AsyncSession, Depends(get_db_con_clave_temporal)]
 SesionSinTenant = Annotated[AsyncSession, Depends(get_db_sin_tenant)]
 #: Sesión del plano de control. NUNCA se use en una ruta del plano de datos ni al revés.
 SesionOperador = Annotated[AsyncSession, Depends(get_db_operador)]
