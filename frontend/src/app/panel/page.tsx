@@ -12,8 +12,14 @@
  * cálculo de riesgo cayó), esa sección lo dice sin mostrar el error y el resto sigue (RNF-02).
  *
  * Los filtros viven en la URL: recargar o compartir el enlace conserva lo que se está mirando. El
- * de planta ordena la vista; no limita lo que el usuario puede ver (decisión 1), y la pantalla lo
- * dice para que nadie lo tome por un control de acceso.
+ * de planta ordena la vista; no limita lo que el usuario puede ver (decisión 1), y lo explica un ⓘ.
+ *
+ * REDISEÑO DEL INICIO, FASE 1 (gerencia y administración)
+ * -------------------------------------------------------
+ * Primero la acción y después el análisis: «Requiere atención» (estado actual), los equipos de
+ * mayor riesgo con su orden y el botón para crearla, los indicadores del periodo comparados con el
+ * anterior y con su tendencia, y la tendencia de 12 meses. Periodo rápido 7 d · 30 d · 90 d · 12 m ·
+ * personalizado, por defecto 30 d, aplicado al pulsarlo y guardado en la URL (`?periodo=30d`).
  */
 
 import Link from "next/link";
@@ -21,6 +27,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { Boton } from "@/components/boton";
+import { BarraProbabilidad, Contador, Explicacion, Indicador, type Variacion } from "@/components/inicio";
+import { Segmento } from "@/components/segmento";
 import { EstadoAlertaInsignia, EstadoOrdenInsignia, Insignia } from "@/components/estado";
 import { GraficaCosto, GraficaDisponibilidad } from "@/components/graficas";
 import { IconoAviso } from "@/components/iconos";
@@ -29,7 +37,7 @@ import { Esqueleto, Pantalla } from "@/components/pantalla";
 import { ConfianzaInsignia, NivelRiesgo } from "@/components/riesgo";
 import { ErrorApi } from "@/lib/api";
 import type { Usuario } from "@/lib/auth";
-import { fechaHora, hace, horas } from "@/lib/formato";
+import { fecha, fechaHora, hace, horas } from "@/lib/formato";
 import { numeroOrden } from "@/lib/ordenes";
 import {
   ETIQUETA_LECTURA,
@@ -42,6 +50,14 @@ import {
   listarPlantas,
   porcentajeFino,
   textoMtbf,
+  ETIQUETA_PERIODO,
+  PERIODOS,
+  PERIODO_POR_DEFECTO,
+  rangoDelPeriodo,
+  type Atencion,
+  type Periodo,
+  type PuntoTendencia,
+  type Resumen,
   type AlertaCampoPanel,
   type AlertaSistemaPanel,
   type Cobertura,
@@ -57,15 +73,25 @@ import {
   type Salud,
   type Widget,
 } from "@/lib/paneles";
-import { nivel, porcentaje } from "@/lib/prediccion";
+import { crearOrdenPredictiva, nivel, porcentaje } from "@/lib/prediccion";
 
 const TITULO_POR_ROL: Readonly<Record<string, string>> = {
   operario: "Mi panel",
   tecnico_taller: "Panel del taller",
   supervisor: "Panel del supervisor",
-  gerente: "Panel del gerente",
-  administrador: "Panel del administrador",
+  gerente: "Panel principal",
+  administrador: "Panel principal",
 };
+
+/** Roles que pueden crear la orden predictiva desde una alerta de riesgo (como en su bandeja). */
+const CREAN_ORDEN = new Set(["supervisor", "administrador"]);
+
+/** Periodo pedido en la URL; sin él, el defecto del inicio (30 d), o «personalizado» si hay fechas. */
+function periodoDeLaUrl(p: URLSearchParams): Periodo {
+  const v = p.get("periodo");
+  if (v !== null && (PERIODOS as readonly string[]).includes(v)) return v as Periodo;
+  return p.get("desde") || p.get("hasta") ? "personalizado" : PERIODO_POR_DEFECTO;
+}
 
 /** Roles con filtro de planta, y los que además filtran por periodo (10.1). */
 const CON_PLANTA = new Set(["supervisor", "gerente", "administrador"]);
@@ -83,39 +109,38 @@ export default function PanelPage() {
   );
 }
 
+/** Cada resultado recuerda con qué filtros se pidió: si ya no son los de la URL, se está cargando. */
 type Carga =
   | { readonly tipo: "cargando" }
-  | { readonly tipo: "listo"; readonly panel: DatosPanel; readonly en: string }
-  | { readonly tipo: "error"; readonly mensaje: string; readonly periodo: boolean };
+  | { readonly tipo: "listo"; readonly clave: string; readonly panel: DatosPanel; readonly en: string }
+  | { readonly tipo: "error"; readonly clave: string; readonly mensaje: string; readonly periodo: boolean };
 
 function Inicio({ usuario }: { readonly usuario: Usuario }) {
   const parametros = useSearchParams();
-  const filtros: FiltrosPanel = {
-    planta: parametros.get("planta") ?? undefined,
+  const conPeriodo = CON_PERIODO.has(usuario.rol);
+  const periodo = periodoDeLaUrl(parametros);
+  const personalizado = {
     desde: parametros.get("desde") ?? undefined,
     hasta: parametros.get("hasta") ?? undefined,
   };
-  const clave = parametros.toString();
-  const [carga, setCarga] = useState<Carga>({ tipo: "cargando" });
+  const rango = conPeriodo ? rangoDelPeriodo(periodo, personalizado) : {};
+  const filtros: FiltrosPanel = { planta: parametros.get("planta") ?? undefined, ...rango };
+  const clave = `${parametros.toString()}|${rango.desde ?? ""}|${rango.hasta ?? ""}`;
+  const [ultima, setUltima] = useState<Carga>({ tipo: "cargando" });
+  const carga: Carga = ultima.tipo !== "cargando" && ultima.clave === clave ? ultima : { tipo: "cargando" };
 
   useEffect(() => {
     const control = new AbortController();
-    leerPanel(
-      {
-        planta: parametros.get("planta") ?? undefined,
-        desde: parametros.get("desde") ?? undefined,
-        hasta: parametros.get("hasta") ?? undefined,
-      },
-      control.signal,
-    )
-      .then((panel) => setCarga({ tipo: "listo", panel, en: new Date().toISOString() }))
+    leerPanel(filtros, control.signal)
+      .then((panel) => setUltima({ tipo: "listo", clave, panel, en: new Date().toISOString() }))
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === "AbortError") return;
-        const periodo = e instanceof ErrorApi && e.estado === 422;
-        setCarga({
+        const invalido = e instanceof ErrorApi && e.estado === 422;
+        setUltima({
           tipo: "error",
-          periodo,
-          mensaje: periodo
+          clave,
+          periodo: invalido,
+          mensaje: invalido
             ? "Revisa las fechas: el inicio debe ser anterior al fin, sin pasar de 24 meses ni estar en el futuro."
             : e instanceof ErrorApi
               ? e.message
@@ -123,7 +148,7 @@ function Inicio({ usuario }: { readonly usuario: Usuario }) {
         });
       });
     return () => control.abort();
-    // `clave` resume los tres filtros de la URL: se recarga cuando cambia cualquiera.
+    // `clave` resume los filtros de la URL y el rango calculado: se recarga cuando cambia cualquiera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave]);
 
@@ -133,10 +158,10 @@ function Inicio({ usuario }: { readonly usuario: Usuario }) {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <h1 className="text-[1.375rem] font-semibold leading-7 text-texto">{titulo}</h1>
-        <p className="text-[0.875rem] leading-5 text-texto-suave">
-          {carga.tipo === "listo" ? `Actualizado ${fechaHora(carga.en)}` : `Sesión de ${usuario.nombre}`}
+        <p className="text-[0.8125rem] text-texto-tenue">
+          {carga.tipo === "listo" ? contexto(carga.panel, periodo, conPeriodo, carga.en) : `Sesión de ${usuario.nombre}`}
         </p>
+        <h1 className="text-[2rem] font-semibold leading-10 tracking-[-0.01em] text-texto">{titulo}</h1>
         {degradados > 0 ? (
           <p role="status" className="flex items-start gap-2 pt-1 text-[0.875rem] leading-5 text-texto">
             <IconoAviso className="mt-0.5 h-4 w-4 shrink-0 text-estado-aviso" />
@@ -148,7 +173,7 @@ function Inicio({ usuario }: { readonly usuario: Usuario }) {
       </header>
 
       {CON_PLANTA.has(usuario.rol) ? (
-        <Filtros conPeriodo={CON_PERIODO.has(usuario.rol)} actuales={filtros} />
+        <Filtros conPeriodo={conPeriodo} periodo={periodo} actuales={{ planta: filtros.planta, ...personalizado }} />
       ) : null}
 
       {carga.tipo === "cargando" ? (
@@ -162,28 +187,53 @@ function Inicio({ usuario }: { readonly usuario: Usuario }) {
           </p>
         </Panel>
       ) : (
-        <Secciones panel={carga.panel} en={carga.en} />
+        <Secciones panel={carga.panel} en={carga.en} rol={usuario.rol} />
       )}
 
-      <Panel nivel={2} titulo="Tu cuenta">
-        <Link
-          href="/panel/clave"
-          className="inline-flex h-11 items-center rounded-[var(--radius-control)] border border-borde-fuerte px-4 text-[0.875rem] font-medium text-texto transition-colors hover:bg-superficie-alterna"
-        >
-          Cambiar contraseña
-        </Link>
-      </Panel>
+      {conPeriodo ? null : (
+        <Panel nivel={2} titulo="Tu cuenta">
+          <Link
+            href="/panel/clave"
+            className="inline-flex h-11 items-center rounded-[var(--radius-control)] border border-borde-control px-4 text-[0.875rem] font-medium text-texto transition-colors hover:bg-superficie-alterna"
+          >
+            Cambiar contraseña
+          </Link>
+        </Panel>
+      )}
     </div>
   );
 }
 
+/** «Planta Norte · últimos 30 días (22 oct – 21 nov 2026) · actualizado hace 4 min» (resuelve D5). */
+function contexto(panel: DatosPanel, periodo: Periodo, conPeriodo: boolean, en: string): string {
+  const planta = panel.planta ?? "Todas las plantas";
+  const actualizado = `actualizado ${hace(en)}`;
+  if (!conPeriodo) return `${planta} · ${actualizado}`;
+  const fin = new Date(new Date(panel.hasta).getTime() - 1).toISOString();
+  const rango = `${fecha(panel.desde)} – ${fecha(fin)}`;
+  const nombre =
+    periodo === "personalizado"
+      ? "periodo personalizado"
+      : periodo === "12m"
+        ? "últimos 12 meses"
+        : `últimos ${ETIQUETA_PERIODO[periodo].replace(" d", " días")}`;
+  return `${planta} · ${nombre} (${rango}) · ${actualizado}`;
+}
+
 // --- Filtros ----------------------------------------------------------------------------------------
 
-function Filtros({ conPeriodo, actuales }: { readonly conPeriodo: boolean; readonly actuales: FiltrosPanel }) {
+function Filtros({
+  conPeriodo,
+  periodo,
+  actuales,
+}: {
+  readonly conPeriodo: boolean;
+  readonly periodo: Periodo;
+  readonly actuales: FiltrosPanel;
+}) {
   const router = useRouter();
   const ruta = usePathname();
   const [plantas, setPlantas] = useState<readonly string[]>([]);
-  const [planta, setPlanta] = useState(actuales.planta ?? "");
   const [desde, setDesde] = useState(actuales.desde ?? "");
   const [hasta, setHasta] = useState(actuales.hasta ?? "");
 
@@ -195,33 +245,34 @@ function Filtros({ conPeriodo, actuales }: { readonly conPeriodo: boolean; reado
     return () => control.abort();
   }, []);
 
-  const cambiado =
-    planta !== (actuales.planta ?? "") || desde !== (actuales.desde ?? "") || hasta !== (actuales.hasta ?? "");
-
-  function aplicar(): void {
+  /** Cambia un filtro en la URL y deja los demás; sin botón «Aplicar» (bloque 1). */
+  function ir(cambios: Readonly<Record<string, string | undefined>>): void {
     const q = new URLSearchParams();
-    if (planta) q.set("planta", planta);
-    if (conPeriodo && desde) q.set("desde", desde);
-    if (conPeriodo && hasta) q.set("hasta", hasta);
+    const base: Record<string, string | undefined> = {
+      planta: actuales.planta,
+      periodo: conPeriodo ? periodo : undefined,
+      desde: periodo === "personalizado" ? actuales.desde : undefined,
+      hasta: periodo === "personalizado" ? actuales.hasta : undefined,
+      ...cambios,
+    };
+    for (const [k, v] of Object.entries(base)) if (v) q.set(k, v);
+    if (base.periodo !== "personalizado") {
+      q.delete("desde");
+      q.delete("hasta");
+    }
     const texto = q.toString();
     router.replace(texto ? `${ruta}?${texto}` : ruta);
   }
 
   const caja =
-    "h-12 w-full rounded-[var(--radius-control)] border border-borde-fuerte bg-superficie px-3 text-[1rem] text-texto focus:border-accion focus:outline-none focus:ring-2 focus:ring-[var(--accion-halo)]";
+    "h-11 rounded-[var(--radius-control)] border border-borde-fuerte bg-superficie px-3 text-[0.9375rem] text-texto focus:border-accion focus:outline-none focus:ring-2 focus:ring-[var(--accion-halo)]";
 
   return (
-    <section aria-label="Filtros" className="rounded-[var(--radius-control)] border border-borde bg-superficie px-5 py-4 sm:px-6">
-      <form
-        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,14rem)_minmax(0,11rem)_minmax(0,11rem)_auto] lg:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          aplicar();
-        }}
-      >
-        <label className="flex flex-col gap-1.5 text-[0.8125rem] font-medium text-texto">
+    <section aria-label="Filtros" className="flex flex-col gap-3 rounded-[var(--radius-tarjeta)] border border-borde bg-superficie px-5 py-4">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <label className="flex items-center gap-3 text-[0.875rem] font-semibold text-texto">
           Planta
-          <select value={planta} onChange={(e) => setPlanta(e.target.value)} className={caja}>
+          <select value={actuales.planta ?? ""} onChange={(e) => ir({ planta: e.target.value || undefined })} className={caja}>
             <option value="">Todas</option>
             {plantas.map((p) => (
               <option key={p} value={p}>
@@ -231,46 +282,64 @@ function Filtros({ conPeriodo, actuales }: { readonly conPeriodo: boolean; reado
           </select>
         </label>
         {conPeriodo ? (
-          <>
-            <label className="flex flex-col gap-1.5 text-[0.8125rem] font-medium text-texto">
-              Desde
-              <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={caja} />
-            </label>
-            <label className="flex flex-col gap-1.5 text-[0.8125rem] font-medium text-texto">
-              Hasta
-              <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={caja} />
-            </label>
-          </>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[0.875rem] font-semibold text-texto">Periodo</span>
+            <Segmento
+              nombre="periodo"
+              leyenda="Periodo de los indicadores"
+              opciones={PERIODOS.map((p) => [p, ETIQUETA_PERIODO[p]] as const)}
+              valor={periodo}
+              alCambiar={(p) => ir({ periodo: p, desde: undefined, hasta: undefined })}
+            />
+          </div>
         ) : null}
-        <div className="sm:self-end">
-          <Boton tipo="submit" deshabilitado={!cambiado}>
-            Aplicar
-          </Boton>
+        <div className="ml-auto">
+          <Explicacion titulo="Sobre los filtros">
+            <p>
+              El filtro de planta ordena la vista: no limita lo que tu usuario puede ver. El periodo solo afecta a los
+              indicadores; «Requiere atención» y el riesgo muestran siempre el estado actual.
+            </p>
+          </Explicacion>
         </div>
-      </form>
-      <p className="pt-3 text-[0.8125rem] leading-5 text-texto-tenue">
-        El filtro de planta ordena la vista; no limita lo que tu usuario puede ver.
-        {conPeriodo ? " Sin fechas, se muestran los últimos 12 meses." : ""}
-      </p>
+      </div>
+      {conPeriodo && periodo === "personalizado" ? (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ir({ periodo: "personalizado", desde: desde || undefined, hasta: hasta || undefined });
+          }}
+        >
+          <label className="flex flex-col gap-1.5 text-[0.8125rem] font-medium text-texto">
+            Desde
+            <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={caja} />
+          </label>
+          <label className="flex flex-col gap-1.5 text-[0.8125rem] font-medium text-texto">
+            Hasta
+            <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={caja} />
+          </label>
+          <Boton tipo="submit" variante="secundario" deshabilitado={!desde && !hasta}>
+            Ver este rango
+          </Boton>
+        </form>
+      ) : null}
     </section>
   );
 }
 
 // --- Secciones por rol ------------------------------------------------------------------------------
 
-function Secciones({ panel, en }: { readonly panel: DatosPanel; readonly en: string }) {
+function Secciones({ panel, en, rol }: { readonly panel: DatosPanel; readonly en: string; readonly rol: string }) {
   const w = panel.widgets;
+  const atencion = w.atencion?.estado === "ok" ? w.atencion.datos : null;
   return (
     <div className="flex flex-col gap-6">
-      {w.indicadores ? <SeccionIndicadores widget={w.indicadores} /> : null}
-      {w.riesgo_top || w.repuestos_costo ? (
-        // `min-w-0`: sin él, una tabla ancha estira la celda de la rejilla en vez de desplazarse.
-        <div className="grid gap-6 xl:grid-cols-2 xl:items-start [&>*]:min-w-0">
-          {w.riesgo_top ? <SeccionRiesgo widget={w.riesgo_top} cobertura={w.riesgo_cobertura} /> : null}
-          {w.repuestos_costo ? <SeccionRepuestos widget={w.repuestos_costo} /> : null}
-        </div>
-      ) : null}
-      {w.contadores ? <SeccionContadores widget={w.contadores} /> : null}
+      {w.atencion ? <SeccionAtencion widget={w.atencion} /> : null}
+      {w.riesgo_top ? <SeccionRiesgo widget={w.riesgo_top} cobertura={w.riesgo_cobertura} creaOrden={CREAN_ORDEN.has(rol)} /> : null}
+      {w.indicadores ? <SeccionIndicadores widget={w.indicadores} fallasAbiertas={atencion?.fallas_abiertas.valor ?? null} /> : null}
+      {w.repuestos_costo ? <SeccionRepuestos widget={w.repuestos_costo} /> : null}
+      {/* Con «Requiere atención» los contadores del supervisor sobran: dirían lo mismo dos veces. */}
+      {w.contadores && !w.atencion ? <SeccionContadores widget={w.contadores} /> : null}
       {w.alertas_campo ? <SeccionAlertasCampo widget={w.alertas_campo} /> : null}
       {w.alertas_sistema ? <SeccionAlertasSistema widget={w.alertas_sistema} /> : null}
       {w.ordenes_abiertas ? (
@@ -283,6 +352,116 @@ function Secciones({ panel, en }: { readonly panel: DatosPanel; readonly en: str
       {w.mis_lecturas ? <SeccionMisLecturas widget={w.mis_lecturas} /> : null}
       {w.mis_alertas ? <SeccionMisAlertas widget={w.mis_alertas} /> : null}
       {w.salud ? <SeccionSalud widget={w.salud} en={en} /> : null}
+    </div>
+  );
+}
+
+// --- Inicio: requiere atención (bloque 3) -------------------------------------------------------------
+
+function dias(n: number | null): string {
+  if (n === null) return "";
+  return n === 0 ? "de hoy" : n === 1 ? "de hace 1 día" : `de hace ${entero(n)} días`;
+}
+
+function SeccionAtencion({ widget }: { readonly widget: Widget<Atencion> }) {
+  if (widget.estado !== "ok" || widget.datos === null) {
+    return (
+      <section aria-labelledby="t-atencion" className="flex flex-col gap-3">
+        <h2 id="t-atencion" className="text-[1.1875rem] font-semibold text-texto">Requiere atención</h2>
+        <ErrorParcial />
+      </section>
+    );
+  }
+  const a = widget.datos;
+  const total =
+    a.fallas_abiertas.valor + a.riesgo_alto.valor + a.alertas_sin_atender.valor + a.por_autorizar.valor +
+    a.lecturas_por_revisar.valor + a.repuestos_bajo_minimo.valor;
+  return (
+    <section aria-labelledby="t-atencion" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <h2 id="t-atencion" className="text-[1.1875rem] font-semibold text-texto">Requiere atención</h2>
+        <Explicacion titulo="Requiere atención">
+          <p>Estado de ahora mismo: no depende del periodo elegido. Cada contador abre la lista que lo explica.</p>
+        </Explicacion>
+      </div>
+      {total === 0 ? (
+        // Estado «Todo en orden» (13): no hay nada pendiente, y se dice en vez de enseñar seis ceros.
+        <div className="flex items-center gap-3 rounded-[var(--radius-tarjeta)] border border-borde bg-superficie px-5 py-4">
+          <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-estado-ok-fondo text-estado-ok">✓</span>
+          <p className="text-[0.9375rem] text-texto">
+            <span className="font-semibold">Nada requiere atención ahora.</span> 0 fallas abiertas, 0 alertas sin atender y
+            ningún equipo en riesgo alto.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
+          <Contador
+            etiqueta="Fallas abiertas"
+            valor={a.fallas_abiertas.valor}
+            contexto={a.fallas_abiertas.valor > 0 ? `La más antigua, ${dias(a.fallas_abiertas.antiguedad_dias)}` : "Ninguna falla abierta"}
+            href="/ordenes"
+            tono="falla"
+          />
+          <Contador
+            etiqueta="Equipos en riesgo alto"
+            valor={a.riesgo_alto.valor}
+            contexto={
+              a.riesgo_alto.valor > 0
+                ? `${entero(a.riesgo_alto.sin_orden)} sin orden programada`
+                : `Ninguno sobre el ${porcentaje(a.riesgo_alto.umbral)}`
+            }
+            href="/riesgo"
+            tono="falla"
+          />
+          <Contador
+            etiqueta="Alertas sin atender"
+            valor={a.alertas_sin_atender.valor}
+            contexto={
+              a.alertas_sin_atender.de_riesgo > 0
+                ? `${entero(a.alertas_sin_atender.de_riesgo)} de riesgo del modelo`
+                : "De campo y del sistema"
+            }
+            href="/alertas"
+            tono={a.alertas_sin_atender.de_riesgo > 0 ? "falla" : "aviso"}
+          />
+          <Contador
+            etiqueta="Por autorizar"
+            valor={a.por_autorizar.valor}
+            contexto={a.por_autorizar.valor > 0 ? `Reparadas; la más antigua ${dias(a.por_autorizar.antiguedad_dias)}` : "Ninguna reparación esperando cierre"}
+            href="/ordenes"
+            tono="aviso"
+          />
+          <Contador
+            etiqueta="Lecturas por revisar"
+            valor={a.lecturas_por_revisar.valor}
+            contexto="Horómetros que no cuadran"
+            href="/alertas#lecturas-por-revisar"
+            tono="info"
+          />
+          <Contador
+            etiqueta="Repuestos bajo el mínimo"
+            valor={a.repuestos_bajo_minimo.valor}
+            contexto={a.repuestos_bajo_minimo.sin_stock > 0 ? `${entero(a.repuestos_bajo_minimo.sin_stock)} sin stock` : "Con existencias"}
+            href="/inventario"
+            tono={a.repuestos_bajo_minimo.sin_stock > 0 ? "falla" : "aviso"}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Estado de error parcial (17): solo este bloque falla, con la forma de volver a intentarlo. */
+function ErrorParcial() {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-tarjeta)] border border-borde bg-superficie px-5 py-4">
+      <p className="flex items-start gap-2 text-[0.9375rem] leading-6 text-texto">
+        <IconoAviso className="mt-1 h-4 w-4 shrink-0 text-estado-aviso" />
+        Esta información no está disponible ahora. El resto del panel sigue siendo válido.
+      </p>
+      <Boton tipo="button" variante="secundario" onClick={() => window.location.reload()}>
+        Reintentar
+      </Boton>
     </div>
   );
 }
@@ -304,13 +483,15 @@ function Seccion<T>({
   if (widget.estado !== "ok" || widget.datos === null) {
     return (
       <Panel nivel={2} titulo={titulo}>
-        <p className="flex items-start gap-2 text-[0.9375rem] leading-6 text-texto">
-          <IconoAviso className="mt-1 h-4 w-4 shrink-0 text-estado-aviso" />
-          <span>
-            Esta información no está disponible en este momento. El resto del panel sigue siendo válido;
-            vuelve a cargar la página en unos minutos.
-          </span>
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-start gap-2 text-[0.9375rem] leading-6 text-texto">
+            <IconoAviso className="mt-1 h-4 w-4 shrink-0 text-estado-aviso" />
+            <span>Esta información no está disponible en este momento. El resto del panel sigue siendo válido.</span>
+          </p>
+          <Boton tipo="button" variante="secundario" onClick={() => window.location.reload()}>
+            Reintentar
+          </Boton>
+        </div>
       </Panel>
     );
   }
@@ -376,122 +557,293 @@ function EnlaceEquipo({ codigo, nombre }: { readonly codigo: string; readonly no
 
 // --- Gerente ------------------------------------------------------------------------------------------
 
-function Medida({ nombre, valor, nota }: { readonly nombre: string; readonly valor: string; readonly nota: string }) {
-  return (
-    <div className="flex flex-col gap-1 border-b border-borde py-4 last:border-0 sm:border-b-0 sm:border-r sm:px-5 sm:first:pl-0 sm:last:border-r-0 sm:last:pr-0">
-      <dt className="text-[0.8125rem] font-medium text-texto-suave">{nombre}</dt>
-      <dd className="text-[1.375rem] font-semibold leading-7 text-texto [font-variant-numeric:tabular-nums]">{valor}</dd>
-      <dd className="text-[0.8125rem] leading-5 text-texto-suave">{nota}</dd>
-    </div>
-  );
+/** Diferencia en puntos porcentuales, juzgada: `mejorSiSube` dice qué dirección es buena. */
+function variacionPuntos(actual: number | null, anterior: number | null | undefined, mejorSiSube: boolean): Variacion | null {
+  if (actual === null || anterior === null || anterior === undefined) return null;
+  const d = (actual - anterior) * 100;
+  if (Math.abs(d) < 0.05) return { texto: "= igual que el periodo anterior", sentido: "igual" };
+  const sube = d > 0;
+  return {
+    texto: `${sube ? "▲" : "▼"} ${Math.abs(d).toLocaleString("es-DO", { maximumFractionDigits: 1 })} pts vs. periodo anterior`,
+    sentido: sube === mejorSiSube ? "mejor" : "peor",
+  };
 }
 
-function SeccionIndicadores({ widget }: { readonly widget: Widget<Indicadores> }) {
+/** Diferencia relativa (%), juzgada igual que la de puntos. */
+function variacionRelativa(actual: number | null, anterior: number | null | undefined, mejorSiSube: boolean): Variacion | null {
+  if (actual === null || anterior === null || anterior === undefined || anterior === 0) return null;
+  const d = ((actual - anterior) / anterior) * 100;
+  if (Math.abs(d) < 0.5) return { texto: "= igual que el periodo anterior", sentido: "igual" };
+  const sube = d > 0;
+  return {
+    texto: `${sube ? "▲" : "▼"} ${Math.abs(d).toLocaleString("es-DO", { maximumFractionDigits: 0 })} % vs. periodo anterior`,
+    sentido: sube === mejorSiSube ? "mejor" : "peor",
+  };
+}
+
+/** Diferencia en horas, juzgada. */
+function variacionHoras(actual: number | null, anterior: number | null | undefined, mejorSiSube: boolean): Variacion | null {
+  if (actual === null || anterior === null || anterior === undefined) return null;
+  const d = actual - anterior;
+  if (Math.abs(d) < 0.05) return { texto: "= igual que el periodo anterior", sentido: "igual" };
+  const sube = d > 0;
+  return {
+    texto: `${sube ? "▲" : "▼"} ${horasCortas(Math.abs(d))} vs. periodo anterior`,
+    sentido: sube === mejorSiSube ? "mejor" : "peor",
+  };
+}
+
+/** Con menos de 3 fallas el MTBF no dice nada fiable (§8): se escribe «datos insuficientes». */
+const MIN_FALLAS_MTBF = 3;
+
+function serieDe(
+  serie: readonly PuntoTendencia[] | undefined,
+  campo: (p: PuntoTendencia) => number | null,
+): { valor: number | null; parcial: boolean }[] {
+  return (serie ?? []).map((p) => ({ valor: campo(p), parcial: p.parcial }));
+}
+
+function SeccionIndicadores({ widget, fallasAbiertas }: { readonly widget: Widget<Indicadores>; readonly fallasAbiertas: number | null }) {
+  if (widget.estado !== "ok" || widget.datos === null) {
+    return (
+      <section aria-labelledby="t-indicadores" className="flex flex-col gap-3">
+        <h2 id="t-indicadores" className="text-[1.1875rem] font-semibold text-texto">Indicadores del periodo</h2>
+        <ErrorParcial />
+      </section>
+    );
+  }
+  const d = widget.datos;
+  const r = d.resumen;
+  const a: Resumen | undefined = d.anterior?.resumen;
+  const mtbf = textoMtbf(r);
+  const costo = Number(r.costo_total);
+  const sinConsumos = costo === 0;
+  const pocasFallas = r.fallas < MIN_FALLAS_MTBF;
   return (
-    <Seccion
-      titulo="Indicadores del periodo"
-      widget={widget}
-      pie="Disponibilidad sobre horas de calendario de 24 h desde que se observa cada equipo; MTBF sobre horas de operación del horómetro. El intervalo del MTBF supone fallas a ritmo constante: con fallas agrupadas, el rango real es más ancho."
-    >
-      {(d) => {
-        const r = d.resumen;
-        const mtbf = textoMtbf(r);
-        const costo = Number(r.costo_total);
-        return (
-          <div className="flex flex-col gap-6">
-            <dl className="grid sm:grid-cols-2 xl:grid-cols-4 [&>div]:sm:[&:nth-child(2)]:border-r-0 xl:[&>div]:[&:nth-child(2)]:border-r">
-              <Medida
-                nombre="Disponibilidad"
-                valor={porcentajeFino(r.disponibilidad)}
-                nota={`Sin contar paradas planificadas: ${porcentajeFino(r.disponibilidad_sin_planificadas)} · Utilización: ${porcentajeFino(r.utilizacion)}`}
-              />
-              <Medida nombre="Tiempo medio entre fallas (MTBF)" valor={mtbf.valor} nota={mtbf.nota} />
-              <Medida
-                nombre="Tiempo medio de reparación (MTTR)"
-                valor={horasCortas(r.mttr_h)}
-                nota={
-                  r.fallas_cerradas === 0
-                    ? "Ninguna falla cerrada en el periodo"
-                    : `${entero(r.fallas_cerradas)} ${r.fallas_cerradas === 1 ? "falla cerrada" : "fallas cerradas"}, de la falla a la salida del taller`
-                }
-              />
-              <Medida
-                nombre="Costo de repuestos"
-                valor={dinero(costo)}
-                nota={
-                  r.porcentaje_planificado === null
-                    ? "Sin consumos en el periodo"
-                    : `${porcentajeFino(r.porcentaje_planificado, 0)} en trabajo planificado · Por falla: ${dinero(r.costo_fallas)}`
-                }
-              />
-            </dl>
-            {r.fallas_en_revision > 0 ? (
-              <p className="text-[0.8125rem] leading-5 text-texto-suave">
-                {r.fallas_en_revision === 1 ? "1 falla tiene" : `${entero(r.fallas_en_revision)} fallas tienen`} el horómetro
-                pendiente de confirmar: cuentan como fallas, pero sus horas no entran al cálculo de riesgo.
-              </p>
-            ) : null}
-            <div className="grid gap-8 border-t border-borde pt-6 lg:grid-cols-2">
-              <GraficaDisponibilidad meses={d.meses} />
-              <GraficaCosto meses={d.meses} />
-            </div>
+    <section aria-labelledby="t-indicadores" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="t-indicadores" className="text-[1.1875rem] font-semibold text-texto">Indicadores del periodo</h2>
+        <span className="text-[0.8125rem] text-texto-tenue">Comparado con el periodo anterior de la misma duración</span>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <Indicador
+          nombre="Disponibilidad"
+          valor={porcentajeFino(r.disponibilidad)}
+          variacion={variacionPuntos(r.disponibilidad, a?.disponibilidad, true)}
+          contexto={`${horasCortas(r.paradas_falla_h)} paradas por falla · ${horasCortas(r.paradas_planificadas_h)} planificadas`}
+          serie={serieDe(d.serie, (p) => p.disponibilidad)}
+          explicacion={
+            <p>
+              Horas de calendario (24 h) menos horas paradas, sobre horas de calendario, desde que se observa cada equipo. Más alto
+              es mejor. Sin contar paradas planificadas: {porcentajeFino(r.disponibilidad_sin_planificadas)}. Utilización:{" "}
+              {porcentajeFino(r.utilizacion)}.
+            </p>
+          }
+        />
+        <Indicador
+          nombre="MTBF"
+          valor={pocasFallas ? VACIO : mtbf.valor}
+          variacion={pocasFallas ? null : variacionRelativa(r.mtbf_h, a?.mtbf_h, true)}
+          contexto={
+            pocasFallas
+              ? `Datos insuficientes: ${entero(r.fallas)} ${r.fallas === 1 ? "falla" : "fallas"} (hacen falta ${MIN_FALLAS_MTBF})`
+              : `${entero(r.fallas)} fallas en el periodo`
+          }
+          serie={serieDe(d.serie, (p) => p.mtbf_h)}
+          explicacion={
+            <p>
+              Tiempo medio entre fallas: horas de operación del horómetro divididas entre el número de fallas. Más alto es mejor.
+              {pocasFallas ? "" : ` ${mtbf.nota}.`} El intervalo de confianza supone fallas a ritmo constante: con fallas agrupadas,
+              el rango real es más ancho.
+            </p>
+          }
+        />
+        <Indicador
+          nombre="MTTR"
+          valor={horasCortas(r.mttr_h)}
+          variacion={variacionHoras(r.mttr_h, a?.mttr_h, false)}
+          contexto={`${entero(r.fallas_cerradas)} ${r.fallas_cerradas === 1 ? "falla cerrada" : "fallas cerradas"}${
+            fallasAbiertas !== null ? ` · ${entero(fallasAbiertas)} ${fallasAbiertas === 1 ? "abierta" : "abiertas"}` : ""
+          }`}
+          serie={serieDe(d.serie, (p) => p.mttr_h)}
+          explicacion={
+            <p>
+              Tiempo medio de reparación: de la hora de la falla a la salida del taller, promediado sobre las fallas cerradas. Más
+              bajo es mejor. Las fallas todavía abiertas no entran en el promedio y se cuentan aparte.
+            </p>
+          }
+        />
+        <Indicador
+          nombre="% planificado"
+          valor={porcentajeFino(r.porcentaje_planificado, 0)}
+          variacion={variacionPuntos(r.porcentaje_planificado, a?.porcentaje_planificado, true)}
+          contexto={`${entero(r.planificadas_cerradas)} predictivas · ${entero(r.fallas)} fallas`}
+          serie={serieDe(d.serie, (p) => p.porcentaje_planificado)}
+          explicacion={
+            <p>
+              Parte del gasto en repuestos que fue trabajo planificado (órdenes predictivas) en vez de reparación de fallas. Más
+              alto es mejor: es lo que SIMAP busca, cambiar la pieza antes de que falle.
+            </p>
+          }
+        />
+        <Indicador
+          nombre="Costo de repuestos"
+          valor={sinConsumos ? VACIO : dinero(costo)}
+          variacion={sinConsumos ? null : variacionRelativa(costo, a ? Number(a.costo_total) : undefined, false)}
+          contexto={sinConsumos ? "Sin consumos en el periodo: las órdenes cerradas no anotaron repuestos" : `Por falla: ${dinero(r.costo_fallas)}`}
+          serie={serieDe(d.serie, (p) => Number(p.costo_total))}
+          explicacion={
+            <p>
+              Suma del costo de los repuestos consumidos en órdenes cerradas, al precio de cada consumo. Más bajo es mejor, siempre
+              que no sea porque no se anotan los repuestos al cerrar.
+            </p>
+          }
+        />
+      </div>
+      {r.fallas_en_revision > 0 ? (
+        <p className="text-[0.8125rem] leading-5 text-texto-suave">
+          {r.fallas_en_revision === 1 ? "1 falla tiene" : `${entero(r.fallas_en_revision)} fallas tienen`} el horómetro pendiente de
+          confirmar: cuentan como fallas, pero sus horas no entran al cálculo de riesgo.
+        </p>
+      ) : null}
+      {d.meses_tendencia && d.meses_tendencia.length > 0 ? (
+        <Panel nivel={2} titulo="Tendencia de los últimos 12 meses" descripcion="No depende del periodo elegido. El mes en curso va a medias.">
+          <div className="grid gap-8 lg:grid-cols-2">
+            <GraficaDisponibilidad meses={d.meses_tendencia} />
+            <GraficaCosto meses={d.meses_tendencia} />
           </div>
-        );
-      }}
-    </Seccion>
+        </Panel>
+      ) : null}
+    </section>
   );
 }
 
-function SeccionRiesgo({ widget, cobertura }: { readonly widget: Widget<readonly RiesgoTop[]>; readonly cobertura?: Widget<Cobertura> }) {
+function SeccionRiesgo({
+  widget,
+  cobertura,
+  creaOrden,
+}: {
+  readonly widget: Widget<readonly RiesgoTop[]>;
+  readonly cobertura?: Widget<Cobertura>;
+  readonly creaOrden: boolean;
+}) {
   const c = cobertura?.estado === "ok" ? cobertura.datos : null;
   return (
     <Seccion
       titulo="Equipos de mayor riesgo"
+      descripcion="Los 5 equipos con más probabilidad de falla en su horizonte de operación, de mayor a menor."
       widget={widget}
       pie={
-        c ? (
-          <>
-            {entero(c.con_riesgo)} de {entero(c.equipos_activos)} equipos activos tienen riesgo calculado
-            {c.sin_edad > 0 ? ` (${entero(c.sin_edad)} sin edad de la pieza declarada)` : ""}. Un equipo sin riesgo calculado no es un
-            equipo sin riesgo.
-          </>
-        ) : (
-          "No se pudo saber cuántos equipos tienen riesgo calculado."
-        )
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {c
+              ? `${entero(c.con_riesgo)} de ${entero(c.equipos_activos)} equipos activos tienen riesgo calculado${
+                  c.sin_edad > 0 ? ` (${entero(c.sin_edad)} sin edad de la pieza declarada)` : ""
+                }. Un equipo sin riesgo calculado no es un equipo sin riesgo.`
+              : "No se pudo saber cuántos equipos tienen riesgo calculado."}
+          </span>
+          <Link href="/riesgo" className="font-medium text-accion underline-offset-2 hover:underline">
+            Ver todos los equipos
+          </Link>
+        </div>
       }
     >
       {(filas) =>
         filas.length === 0 ? (
           <Vacio>Ningún equipo activo tiene todavía riesgo calculado.</Vacio>
         ) : (
-          <ul className="flex flex-col">
+          <Tabla cabeceras={["Equipo", "Prob. de falla", "Causa probable", "Orden", ["Acción", "der"]]} minimo="min-w-[52rem]">
             {filas.map((f) => (
-              <li key={f.activo_id} className="flex flex-col gap-1.5 border-b border-borde py-3 first:pt-0 last:border-0 last:pb-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <EnlaceEquipo codigo={f.codigo} nombre={f.equipo} />
-                  <span className="flex items-center gap-2">
-                    <span className="text-[1.0625rem] font-semibold text-texto [font-variant-numeric:tabular-nums]">{porcentaje(f.riesgo)}</span>
-                    {f.umbral !== null ? <NivelRiesgo valor={nivel(f.riesgo, f.umbral)} /> : null}
-                  </span>
-                </div>
-                <p className="text-[0.8125rem] leading-5 text-texto-suave">
-                  {f.componente}
-                  {f.planta ? ` · ${f.planta}` : ""}
-                  {f.horizonte_horas !== null ? ` · en las próximas ${horas(f.horizonte_horas)} de operación` : ""}
-                </p>
-                <p className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-texto-suave">
-                  <ConfianzaInsignia valor={f.confianza} />
-                  <span>
-                    {f.fuente === "previo" ? "Estimado con la vida nominal" : "Historial de la empresa"}
-                    {f.n_eventos !== null ? ` · ${entero(f.n_eventos)} ${f.n_eventos === 1 ? "falla" : "fallas"}` : ""} · {hace(f.calculado_en)}
-                  </span>
-                </p>
-              </li>
+              <FilaRiesgo key={f.activo_id} f={f} creaOrden={creaOrden} />
             ))}
-          </ul>
+          </Tabla>
         )
       }
     </Seccion>
+  );
+}
+
+function FilaRiesgo({ f, creaOrden }: { readonly f: RiesgoTop; readonly creaOrden: boolean }) {
+  const router = useRouter();
+  const [enCurso, setEnCurso] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const n = f.umbral !== null ? nivel(f.riesgo, f.umbral) : "bajo";
+  const orden = f.orden ?? null;
+
+  async function crear(): Promise<void> {
+    if (!f.alerta_id) return;
+    setEnCurso(true);
+    setError(null);
+    try {
+      const o = await crearOrdenPredictiva(f.alerta_id);
+      router.push(`/ordenes/${o.id}`);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : "No se pudo crear la orden.");
+      setEnCurso(false);
+    }
+  }
+
+  return (
+    <Fila>
+      <td className={TD}>
+        <span className="block text-[0.75rem] font-semibold text-texto-tenue">{f.codigo}</span>
+        <EnlaceEquipo codigo={f.codigo} nombre={f.equipo} />
+        {f.planta ? <span className="block text-[0.8125rem] text-texto-tenue">{f.planta}</span> : null}
+      </td>
+      <td className={`${TD} w-56`}>
+        <div className="flex items-center gap-3">
+          <BarraProbabilidad valor={f.riesgo} nivel={n} />
+          <span className="whitespace-nowrap font-semibold text-texto">{porcentaje(f.riesgo)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+          {f.umbral !== null ? <NivelRiesgo valor={n} /> : null}
+          <ConfianzaInsignia valor={f.confianza} />
+        </div>
+      </td>
+      <td className={TD}>
+        <span className="block text-texto">{f.componente}</span>
+        <span className="block text-[0.8125rem] text-texto-tenue">
+          {f.horizonte_horas !== null ? `En las próximas ${horas(f.horizonte_horas)}` : "Sin horizonte"}
+          {f.n_eventos !== null ? ` · ${entero(f.n_eventos)} ${f.n_eventos === 1 ? "falla" : "fallas"} de respaldo` : ""}
+        </span>
+        <span className="block text-[0.75rem] text-texto-tenue">Calculado {hace(f.calculado_en)}</span>
+      </td>
+      <td className={TD}>
+        {orden ? (
+          <Link href={`/ordenes/${orden.id}`} className="font-medium text-accion underline-offset-2 hover:underline">
+            {numeroOrden(orden.numero)}
+          </Link>
+        ) : (
+          <span className="text-texto-tenue">Ninguna</span>
+        )}
+      </td>
+      <td className={`${TD} text-right`}>
+        {orden ? (
+          <Link
+            href={`/ordenes/${orden.id}`}
+            className="inline-flex h-10 items-center rounded-[var(--radius-control)] border border-borde-control px-4 text-[0.875rem] font-semibold text-texto hover:border-accion hover:text-accion"
+          >
+            Ver OT
+          </Link>
+        ) : creaOrden && f.alerta_id ? (
+          <Boton tipo="button" enCurso={enCurso} textoEnCurso="Creando…" onClick={() => void crear()}>
+            Crear OT
+          </Boton>
+        ) : (
+          <Link
+            href={`/a/${f.codigo}`}
+            className="inline-flex h-10 items-center rounded-[var(--radius-control)] border border-borde-control px-4 text-[0.875rem] font-semibold text-texto hover:border-accion hover:text-accion"
+          >
+            Ver equipo
+          </Link>
+        )}
+        {error !== null ? (
+          <p role="alert" className="pt-1 text-[0.8125rem] text-error">
+            {error}
+          </p>
+        ) : null}
+      </td>
+    </Fila>
   );
 }
 

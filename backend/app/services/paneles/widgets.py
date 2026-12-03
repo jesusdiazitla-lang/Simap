@@ -8,6 +8,9 @@
 | gerente        | indicadores, repuestos_costo, riesgo_top, riesgo_cobertura      |
 | administrador  | los del supervisor y los del gerente, más salud (9)             |
 
+Desde el rediseño del inicio (fase 1), gerente y administrador reciben además `atencion`: los
+contadores de «Requiere atención».
+
 Cada consulta abre su propia transacción de solo lectura con el tenant de la sesión
 (`sesion_de_lectura`). Los datos que devuelven son JSON sin `Decimal` ni fechas crudas: dinero como
 texto con dos decimales, instantes en ISO 8601.
@@ -16,13 +19,21 @@ texto con dos decimales, instantes en ISO 8601.
 from __future__ import annotations
 
 import dataclasses
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from app.db.deps import sesion_de_lectura
 from app.services.paneles import consultas
 from app.services.paneles.ensamblador import Contexto, Widget
-from app.services.paneles.indicadores import Mes, Resumen, calcular_meses, cubos, resumir
+from app.services.paneles.indicadores import (
+    TZ_PLATAFORMA,
+    Mes,
+    Resumen,
+    calcular_meses,
+    cubos,
+    resumir,
+)
 
 OPERARIO, TECNICO, SUPERVISOR, GERENTE, ADMIN = (
     "operario",
@@ -57,22 +68,74 @@ def serializar_resumen(r: Resumen) -> dict[str, Any]:
     return {k: _json(v) for k, v in dataclasses.asdict(r).items()}
 
 
+#: Meses de la serie de tendencia (minigráficas y disponibilidad por mes del inicio).
+MESES_TENDENCIA = 12
+
+
+def inicio_tendencia(ahora: datetime) -> datetime:
+    """Día 1 del mes `MESES_TENDENCIA - 1` meses antes del actual, en la zona de la plataforma."""
+    local = ahora.astimezone(TZ_PLATAFORMA)
+    total = local.year * 12 + (local.month - 1) - (MESES_TENDENCIA - 1)
+    return datetime(total // 12, total % 12 + 1, 1, tzinfo=TZ_PLATAFORMA)
+
+
+def _punto(m: Mes, ahora: datetime) -> dict[str, Any]:
+    """Un mes de la serie de tendencia, con sus razones ya armadas y si está a medias."""
+    r = resumir([m])
+    local = ahora.astimezone(TZ_PLATAFORMA)
+    return {
+        "mes": m.mes.isoformat(),
+        "parcial": (m.mes.year, m.mes.month) == (local.year, local.month),
+        "disponibilidad": _json(r.disponibilidad),
+        "mtbf_h": _json(r.mtbf_h),
+        "mttr_h": _json(r.mttr_h),
+        "costo_total": _json(r.costo_total),
+        "porcentaje_planificado": _json(r.porcentaje_planificado),
+        "fallas": r.fallas,
+    }
+
+
 async def calcular_indicadores(ctx: Contexto) -> dict[str, Any]:
-    """Los cuatro conjuntos de datos en una transacción con una foto fija (8.6), y el cálculo."""
+    """Los cuatro conjuntos de datos en una transacción con una foto fija (8.6), y el cálculo.
+
+    Además del periodo pedido devuelve el **periodo anterior** de la misma duración (para comparar,
+    inicio §4 bloque 6) y la **serie de los últimos 12 meses** (minigráficas, bloque 7). Se consulta
+    una sola vez el rango que cubre los tres y se reparte por meses: `calcular_meses` recorta cada
+    dato a su mes, así que los tres salen de la misma foto.
+    """
+    duracion = ctx.hasta - ctx.desde
+    desde_anterior = ctx.desde - duracion
+    desde_serie = inicio_tendencia(ctx.ahora)
+    ini = min(desde_anterior, desde_serie, ctx.desde)
+    fin = max(ctx.hasta, ctx.ahora)
     async with sesion_de_lectura(ctx.empresa_id) as s:
         equipos = await consultas.equipos(s, ctx.ubicacion)
-        paradas = await consultas.paradas(s, ctx.ubicacion, ctx.desde, ctx.hasta)
-        ordenes = await consultas.ordenes(s, ctx.ubicacion, ctx.desde, ctx.hasta)
-        lecturas = await consultas.lecturas(s, ctx.ubicacion, ctx.desde, ctx.hasta)
-        consumos = await consultas.consumos(s, ctx.ubicacion, ctx.desde, ctx.hasta)
-    meses = calcular_meses(
-        cubos(ctx.desde, ctx.hasta, ctx.ahora), equipos, paradas, ordenes, lecturas, consumos
-    )
+        paradas = await consultas.paradas(s, ctx.ubicacion, ini, fin)
+        ordenes = await consultas.ordenes(s, ctx.ubicacion, ini, fin)
+        lecturas = await consultas.lecturas(s, ctx.ubicacion, ini, fin)
+        consumos = await consultas.consumos(s, ctx.ubicacion, ini, fin)
+
+    def meses_de(desde: datetime, hasta: datetime) -> list[Mes]:
+        return calcular_meses(
+            cubos(desde, hasta, ctx.ahora), equipos, paradas, ordenes, lecturas, consumos
+        )
+
+    meses = meses_de(ctx.desde, ctx.hasta)
+    anteriores = meses_de(desde_anterior, ctx.desde)
+    serie = meses_de(desde_serie, ctx.ahora)
     return {
         "desde": ctx.desde.isoformat(),
         "hasta": ctx.hasta.isoformat(),
         "resumen": serializar_resumen(resumir(meses)),
+        "anterior": {
+            "desde": desde_anterior.isoformat(),
+            "hasta": ctx.desde.isoformat(),
+            "resumen": serializar_resumen(resumir(anteriores)),
+        },
         "meses": [serializar_mes(m) for m in meses],
+        "serie": [_punto(m, ctx.ahora) for m in serie],
+        # Los mismos 12 meses con todas sus cantidades, para las gráficas de tendencia.
+        "meses_tendencia": [serializar_mes(m) for m in serie],
     }
 
 
@@ -131,6 +194,11 @@ async def _ordenes_abiertas(ctx: Contexto) -> Any:
         return await consultas.ordenes_abiertas(s, ctx.ubicacion, ctx.ahora)
 
 
+async def _atencion(ctx: Contexto) -> Any:
+    async with sesion_de_lectura(ctx.empresa_id) as s:
+        return await consultas.atencion(s, ctx.ubicacion, ctx.ahora)
+
+
 async def _salud(ctx: Contexto) -> Any:
     async with sesion_de_lectura(ctx.empresa_id) as s:
         return await consultas.salud(s)
@@ -154,6 +222,8 @@ WIDGETS: tuple[Widget, ...] = (
     _w("riesgo_top", _riesgo_top, GERENTE, ADMIN),
     _w("riesgo_cobertura", _riesgo_cobertura, GERENTE, ADMIN),
     _w("salud", _salud, ADMIN),
+    # Panel de inicio (fase 1): «Requiere atención» para gerencia y administración.
+    _w("atencion", _atencion, GERENTE, ADMIN),
 )
 
 #: Roles que ven el filtro de planta y el de periodo (10.1).

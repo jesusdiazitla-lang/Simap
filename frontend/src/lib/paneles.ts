@@ -121,11 +121,40 @@ export interface MesIndicador {
   readonly costo_planificadas: string;
 }
 
+/** Un mes de la serie de tendencia, con sus razones ya calculadas (minigráficas del inicio). */
+export interface PuntoTendencia {
+  readonly mes: string;
+  /** El mes en curso: va a medias y se marca como parcial. */
+  readonly parcial: boolean;
+  readonly disponibilidad: number | null;
+  readonly mtbf_h: number | null;
+  readonly mttr_h: number | null;
+  readonly costo_total: string;
+  readonly porcentaje_planificado: number | null;
+  readonly fallas: number;
+}
+
 export interface Indicadores {
   readonly desde: string;
   readonly hasta: string;
   readonly resumen: Resumen;
   readonly meses: readonly MesIndicador[];
+  /** El periodo de la misma duración justo antes, para comparar. */
+  readonly anterior?: { readonly desde: string; readonly hasta: string; readonly resumen: Resumen };
+  /** Los últimos 12 meses, independientes del filtro de periodo. */
+  readonly serie?: readonly PuntoTendencia[];
+  readonly meses_tendencia?: readonly MesIndicador[];
+}
+
+/** «Requiere atención» del inicio: el estado actual, no el del periodo. */
+export interface Atencion {
+  readonly fallas_abiertas: { readonly valor: number; readonly antiguedad_dias: number | null };
+  readonly riesgo_alto: { readonly valor: number; readonly sin_orden: number; readonly umbral: number };
+  readonly alertas_sin_atender: { readonly valor: number; readonly de_riesgo: number };
+  readonly por_autorizar: { readonly valor: number; readonly antiguedad_dias: number | null };
+  readonly lecturas_por_revisar: { readonly valor: number };
+  readonly repuestos_bajo_minimo: { readonly valor: number; readonly sin_stock: number };
+  readonly actualizado: string;
 }
 
 export interface RepuestoCosto {
@@ -150,6 +179,10 @@ export interface RiesgoTop {
   /** Umbral de alerta de la empresa: el nivel se lee contra él. */
   readonly umbral: number | null;
   readonly calculado_en: string;
+  /** Orden predictiva abierta del equipo, si ya la hay. */
+  readonly orden?: { readonly id: string; readonly numero: number; readonly estado: string } | null;
+  /** Alerta de riesgo sin atender: desde ella se crea la orden predictiva. */
+  readonly alerta_id?: string | null;
 }
 
 export interface Cobertura {
@@ -184,6 +217,7 @@ export interface WidgetsPanel {
   readonly riesgo_top?: Widget<readonly RiesgoTop[]>;
   readonly riesgo_cobertura?: Widget<Cobertura>;
   readonly salud?: Widget<Salud>;
+  readonly atencion?: Widget<Atencion>;
 }
 
 export interface Panel {
@@ -199,6 +233,51 @@ export interface FiltrosPanel {
   readonly planta?: string;
   readonly desde?: string;
   readonly hasta?: string;
+}
+
+// --- Período rápido del inicio (especificación §4, bloque 1) ---------------------------------------
+
+export const PERIODOS = ["7d", "30d", "90d", "12m", "personalizado"] as const;
+export type Periodo = (typeof PERIODOS)[number];
+
+export const ETIQUETA_PERIODO: Readonly<Record<Periodo, string>> = {
+  "7d": "7 d",
+  "30d": "30 d",
+  "90d": "90 d",
+  "12m": "12 m",
+  personalizado: "Personalizado",
+};
+
+/** Por defecto el inicio mira los últimos 30 días, no los 12 meses de la API. */
+export const PERIODO_POR_DEFECTO: Periodo = "30d";
+
+const DIAS: Partial<Record<Periodo, number>> = { "7d": 7, "30d": 30, "90d": 90 };
+
+/** Fecha `AAAA-MM-DD` en la zona de la plataforma, no en la del aparato. */
+export function hoyEnPlanta(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora);
+}
+
+function restarDias(fecha: string, dias: number): string {
+  const [a, m, d] = fecha.split("-").map(Number);
+  const x = new Date(Date.UTC(a, m - 1, d - dias));
+  return x.toISOString().slice(0, 10);
+}
+
+/**
+ * Las fechas que se piden a la API para un periodo rápido. Los dos extremos son días completos
+ * (`hasta` incluido), así que «30 d» son hoy y los 29 anteriores. «12 m» no manda fechas: es el
+ * defecto de la API (12 meses calendario, el actual incluido). «Personalizado» usa las de la URL.
+ */
+export function rangoDelPeriodo(
+  periodo: Periodo,
+  personalizado: { readonly desde?: string; readonly hasta?: string },
+  hoy: string = hoyEnPlanta(),
+): { readonly desde?: string; readonly hasta?: string } {
+  const dias = DIAS[periodo];
+  if (dias !== undefined) return { desde: restarDias(hoy, dias - 1), hasta: hoy };
+  if (periodo === "personalizado") return personalizado;
+  return {};
 }
 
 export function leerPanel(filtros: FiltrosPanel, signal?: AbortSignal): Promise<Panel> {

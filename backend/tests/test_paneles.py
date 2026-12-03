@@ -71,14 +71,17 @@ def test_rf27_cada_rol_recibe_sus_widgets(
         (planta.operario, {"mis_lecturas", "mis_alertas"}),
         (planta.tecnico, {"cola_taller", "mis_trabajos"}),
         (planta.supervisor, {"contadores", "alertas_campo", "alertas_sistema", "ordenes_abiertas"}),
-        (planta.gerente, {"indicadores", "repuestos_costo", "riesgo_top", "riesgo_cobertura"}),
+        (
+            planta.gerente,
+            {"indicadores", "repuestos_costo", "riesgo_top", "riesgo_cobertura", "atencion"},
+        ),
     ]
     for persona, widgets in esperado:
         datos = panel(planta, persona)
         assert set(datos["widgets"]) == widgets
         assert datos["degradados"] == []
     admin = panel(planta, planta.admin)
-    assert len(admin["widgets"]) == 9 and "salud" in admin["widgets"]
+    assert len(admin["widgets"]) == 10 and "salud" in admin["widgets"]
 
 
 def test_rf27_sin_sesion_401_y_roles_sin_derecho_403(
@@ -228,6 +231,63 @@ def test_rf28_indicadores_coinciden_con_el_calculo_a_mano(
     )
 
 
+# --- Panel de inicio, fase 1 (RF-27, RF-28) -------------------------------------------------------
+
+
+def test_rf27_inicio_requiere_atencion_cuenta_lo_pendiente(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bloque 3: una falla abierta, una alerta de campo pendiente y un repuesto sin stock."""
+    planta = montar_planta(client, monkeypatch, "Planta")
+    activo = planta.nuevo_activo("Compresor", horometro_inicial=10)
+    planta.orden(activo["id"])
+    assert planta.alerta(activo["id"]).status_code in (200, 201)
+    _super(
+        [
+            (
+                "INSERT INTO repuestos (id, empresa_id, nombre, codigo, stock_actual, stock_minimo,"
+                " costo_unitario, activo) VALUES (:id, :e, 'Rodamiento', :c, 0, 2, 10, true)",
+                {"id": uuid4(), "e": planta.empresa_id, "c": f"R-{uuid4().hex[:6]}"},
+            )
+        ]
+    )
+    datos = panel(planta, planta.gerente)["widgets"]["atencion"]["datos"]
+    assert datos["fallas_abiertas"]["valor"] == 1
+    assert datos["fallas_abiertas"]["antiguedad_dias"] == 0
+    assert datos["alertas_sin_atender"]["valor"] == 1
+    assert datos["repuestos_bajo_minimo"] == {"valor": 1, "sin_stock": 1}
+    assert datos["por_autorizar"]["valor"] == 0
+    assert datos["riesgo_alto"]["valor"] == 0
+    # El supervisor no lo recibe: su inicio es otro (variante por rol, fase 3).
+    assert "atencion" not in panel(planta, planta.supervisor)["widgets"]
+
+
+def test_rf28_inicio_compara_con_el_periodo_anterior_y_trae_12_meses(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bloque 6: la falla de agosto cae en el periodo anterior a septiembre; la serie tiene 12 meses
+    y el último está marcado como parcial."""
+    planta = montar_planta(client, monkeypatch, "Planta")
+    _sembrar_historia(planta)
+    resp = planta.pedir(
+        planta.gerente,
+        "GET",
+        "/indicadores",
+        params={"desde": "2026-09-01", "hasta": "2026-09-30", "planta": "Nave 9"},
+    )
+    assert resp.status_code == 200, resp.text
+    datos = resp.json()["widgets"]["indicadores"]["datos"]
+    assert datos["resumen"]["fallas"] == 0
+    assert datos["resumen"]["planificadas_cerradas"] == 1
+    assert datos["anterior"]["resumen"]["fallas"] == 1
+    assert datos["anterior"]["hasta"] == datos["desde"]
+    serie = datos["serie"]
+    assert len(serie) == 12
+    assert serie[-1]["parcial"] is True and not any(p["parcial"] for p in serie[:-1])
+    agosto = next(p for p in serie if p["mes"] == "2026-08-01")
+    assert agosto["fallas"] == 1
+
+
 # --- RNF-02 ---------------------------------------------------------------------------------------
 
 
@@ -241,7 +301,8 @@ def test_si_el_calculo_de_riesgo_falla_el_resto_del_panel_responde(
         resp = planta.pedir(planta.gerente, "GET", "/panel")
         assert resp.status_code == 200
         datos = resp.json()
-        assert set(datos["degradados"]) == {"riesgo_top", "riesgo_cobertura"}
+        # «Requiere atención» cuenta los equipos en riesgo, así que cae con la vista; los demás no.
+        assert set(datos["degradados"]) == {"riesgo_top", "riesgo_cobertura", "atencion"}
         assert datos["widgets"]["indicadores"]["estado"] == "ok"
         assert "permission" not in resp.text and "v_riesgo_activo" not in resp.text
         # El registro de lecturas no depende del cálculo de riesgo.

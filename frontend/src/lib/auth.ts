@@ -29,6 +29,8 @@ export interface Usuario {
   readonly correo: string;
   readonly rol: Rol;
   readonly creado_en: string;
+  /** Entró con una clave que le dio otra persona: tiene que cambiarla antes de seguir. */
+  readonly debe_cambiar_clave?: boolean;
 }
 
 export interface Sesion {
@@ -211,7 +213,7 @@ export interface Destino {
 }
 
 /** Áreas de trabajo del menú. La clave elige el icono; el nombre es lo que se lee. */
-export type Area = "campo" | "mantenimiento" | "equipos" | "supervision" | "administracion" | "cuenta";
+export type Area = "campo" | "operacion" | "activos" | "analisis" | "administracion" | "cuenta";
 
 /** Una rama del árbol: un área de trabajo con las páginas que el rol puede abrir en ella. */
 export interface Rama {
@@ -223,8 +225,10 @@ export interface Rama {
 const TODOS: readonly Rol[] = ["operario", "supervisor", "tecnico_taller", "gerente", "administrador"];
 
 /**
- * El menú lateral entero, agrupado por lo que se hace y no por cómo se llama cada pantalla: así las
- * órdenes de trabajo (F3) y el riesgo y el inventario (F4) tienen dónde colgar sin reordenar nada.
+ * El menú lateral entero, agrupado por **tarea** y no por entidad (especificación del inicio, §7):
+ * operar lo que pasa hoy, consultar los activos, analizar. Sin entradas repetidas: antes había dos
+ * «Alertas» en ramas distintas; ahora son «Alertas de campo» y «Alertas del sistema», juntas, y cada
+ * nombre dice cuál es. «Nuevo equipo» deja de ser un lugar del menú: es el botón de la lista.
  *
  * Cada hoja dice qué roles la ven. Solo pantallas que existen y que ese rol puede usar: la API las
  * rechazaría igual, pero un enlace que lleva a «no tienes permiso» es un callejón. Una rama que se
@@ -244,22 +248,32 @@ const ARBOL: readonly {
     ],
   },
   {
-    area: "mantenimiento",
-    nombre: "Mantenimiento",
+    area: "operacion",
+    nombre: "Operación",
     hojas: [
-      // F3. El operario no tiene acceso a las órdenes: ve si un equipo está en falla en su ficha.
+      // El operario no tiene acceso a las órdenes: ve si un equipo está en falla en su ficha.
       {
         nombre: "Órdenes de trabajo",
         ruta: "/ordenes",
         roles: ["supervisor", "tecnico_taller", "gerente", "administrador"],
       },
-      // F4: predicción e inventario.
-      { nombre: "Riesgo de falla", ruta: "/riesgo", roles: ["supervisor", "gerente", "administrador"] },
+      { nombre: "Alertas de campo", ruta: "/alertas", roles: ["supervisor", "gerente", "administrador"] },
       {
         nombre: "Alertas del sistema",
         ruta: "/alertas-sistema",
         roles: ["supervisor", "gerente", "administrador"],
       },
+      // Vive dentro de la pantalla de alertas; el ancla lleva directo a su panel.
+      { nombre: "Lecturas por revisar", ruta: "/alertas#lecturas-por-revisar", roles: ["supervisor", "administrador"] },
+      { nombre: "Riesgo de falla", ruta: "/riesgo", roles: ["supervisor", "gerente", "administrador"] },
+    ],
+  },
+  {
+    area: "activos",
+    nombre: "Activos",
+    hojas: [
+      { nombre: "Equipos", ruta: "/activos", roles: ["supervisor", "gerente", "administrador"] },
+      { nombre: "Componentes", ruta: "/componentes", roles: ["administrador"] },
       {
         nombre: "Inventario",
         ruta: "/inventario",
@@ -268,30 +282,14 @@ const ARBOL: readonly {
     ],
   },
   {
-    area: "equipos",
-    nombre: "Equipos",
-    hojas: [
-      { nombre: "Todos los equipos", ruta: "/activos", roles: ["supervisor", "gerente", "administrador"] },
-      { nombre: "Nuevo equipo", ruta: "/activos/nuevo", roles: ["administrador"] },
-      { nombre: "Componentes", ruta: "/componentes", roles: ["administrador"] },
-    ],
-  },
-  {
-    area: "supervision",
-    nombre: "Supervisión",
-    hojas: [
-      { nombre: "Alertas", ruta: "/alertas", roles: ["supervisor", "gerente", "administrador"] },
-      // Vive dentro de la pantalla de alertas; el ancla lleva directo a su panel.
-      { nombre: "Lecturas por revisar", ruta: "/alertas#lecturas-por-revisar", roles: ["supervisor", "administrador"] },
-    ],
+    area: "analisis",
+    nombre: "Análisis",
+    hojas: [{ nombre: "Modelo de predicción", ruta: "/configuracion/prediccion", roles: ["administrador"] }],
   },
   {
     area: "administracion",
     nombre: "Administración",
-    hojas: [
-      { nombre: "Personal", ruta: "/panel/usuarios", roles: ["administrador"] },
-      { nombre: "Predicción", ruta: "/configuracion/prediccion", roles: ["administrador"] },
-    ],
+    hojas: [{ nombre: "Personal", ruta: "/panel/usuarios", roles: ["administrador"] }],
   },
   {
     area: "cuenta",
@@ -311,7 +309,7 @@ export function arbolPara(rol: Rol): readonly Rama[] {
 
 /**
  * Qué hoja corresponde a la página abierta: la de ruta más larga que la contiene, para que en
- * «/activos/nuevo» se marque «Nuevo equipo» y no también «Todos los equipos». Las hojas con ancla
+ * «/activos/nuevo» se siga marcando «Equipos». Las hojas con ancla
  * no cuentan: comparten página con otra, y marcar las dos diría que hay dos sitios abiertos.
  */
 export function hojaActual(destinos: readonly Destino[], ruta: string): string | null {

@@ -257,6 +257,10 @@ async def riesgo_top(
         .order_by(v.riesgo.desc(), Activo.nombre)
         .limit(n)
     )
+    filas_top = list(filas)
+    ids = [f.id for f in filas_top]
+    ordenes_abiertas = await _orden_predictiva_abierta(session, ids)
+    alertas = await _alerta_riesgo_vigente(session, ids)
     return [
         {
             "activo_id": str(f.id),
@@ -272,9 +276,44 @@ async def riesgo_top(
             "horizonte_horas": f.horizonte_horas,
             "umbral": None if umbral is None else float(umbral),
             "calculado_en": _iso(f.calculado_en),
+            # Inicio, bloque 4: con orden, «Ver OT»; sin ella, «Crear OT» desde la alerta de
+            # riesgo vigente, por el mismo camino que la bandeja de alertas del sistema.
+            "orden": ordenes_abiertas.get(f.id),
+            "alerta_id": alertas.get(f.id),
         }
-        for f in filas
+        for f in filas_top
     ]
+
+
+async def _orden_predictiva_abierta(
+    session: AsyncSession, activos: list[UUID]
+) -> dict[UUID, dict[str, Any]]:
+    """La orden predictiva abierta más reciente de cada equipo, si la tiene."""
+    if not activos:
+        return {}
+    o = OrdenTrabajo
+    filas = await session.execute(
+        select(o.activo_id, o.id, o.numero, o.estado)
+        .where(o.activo_id.in_(activos), o.es_predictiva.is_(True), o.estado.in_(ABIERTOS))
+        .order_by(o.activo_id, o.reportada_en.desc())
+    )
+    resultado: dict[UUID, dict[str, Any]] = {}
+    for f in filas:
+        resultado.setdefault(f.activo_id, {"id": str(f.id), "numero": f.numero, "estado": f.estado})
+    return resultado
+
+
+async def _alerta_riesgo_vigente(session: AsyncSession, activos: list[UUID]) -> dict[UUID, str]:
+    """La alerta de riesgo sin atender (activa o reconocida) de cada equipo, si la tiene."""
+    if not activos:
+        return {}
+    a = AlertaSistema
+    filas = await session.execute(
+        select(a.activo_id, a.id).where(
+            a.activo_id.in_(activos), a.tipo == "riesgo", a.estado.in_(SISTEMA_POR_ATENDER)
+        )
+    )
+    return {f.activo_id: str(f.id) for f in filas}
 
 
 async def riesgo_cobertura(session: AsyncSession, ubicacion: str | None) -> dict[str, int]:
@@ -593,6 +632,111 @@ async def contadores(session: AsyncSession, ubicacion: str | None) -> dict[str, 
         "alertas_sistema": int(sistema or 0),
         "ordenes_abiertas": int(abiertas or 0),
         "lecturas_por_confirmar": int(por_confirmar or 0),
+    }
+
+
+#: Umbral de riesgo alto cuando la empresa todavía no lo configuró (especificación del inicio, §8).
+UMBRAL_POR_DEFECTO = 0.60
+
+
+async def atencion(session: AsyncSession, ubicacion: str | None, ahora: datetime) -> dict[str, Any]:
+    """Los seis contadores de «Requiere atención» del panel de inicio (fase 1, bloque 3).
+
+    Son el estado **actual**, no dependen del periodo. Cada uno lleva su contexto: la antigüedad de
+    la falla más vieja, cuántos equipos en riesgo no tienen orden, cuántas alertas son de riesgo.
+    «Por autorizar» sustituye a «Órdenes vencidas»: las órdenes no tienen fecha programada. Los
+    repuestos no se filtran por planta: el almacén es de toda la empresa.
+    """
+    en_planta = select(Activo.id).where(_en_planta(ubicacion))
+    o = OrdenTrabajo
+
+    def _dias(desde: datetime | None) -> int | None:
+        return None if desde is None else max(0, (ahora - desde).days)
+
+    n_fallas, falla_vieja = (
+        await session.execute(
+            select(func.count(), func.min(o.fecha_falla)).where(
+                o.estado.in_(ABIERTOS), o.es_predictiva.is_(False), o.activo_id.in_(en_planta)
+            )
+        )
+    ).one()
+
+    umbral = await session.scalar(select(ConfiguracionEmpresa.umbral_riesgo))
+    corte = float(umbral) if umbral is not None else UMBRAL_POR_DEFECTO
+    v = v_riesgo_activo.c
+    en_riesgo = (
+        select(v.activo_id)
+        .join(Activo, and_(Activo.empresa_id == v.empresa_id, Activo.id == v.activo_id))
+        .where(Activo.estado == "activo", _en_planta(ubicacion), v.riesgo >= corte)
+    )
+    n_riesgo = await session.scalar(select(func.count()).select_from(en_riesgo.subquery()))
+    con_orden = select(o.activo_id).where(o.es_predictiva.is_(True), o.estado.in_(ABIERTOS))
+    n_sin_orden = await session.scalar(
+        select(func.count()).select_from(
+            en_riesgo.where(v.activo_id.not_in(con_orden)).subquery()
+        )
+    )
+
+    campo = await session.scalar(
+        select(func.count())
+        .select_from(Alerta)
+        .where(Alerta.estado == "pendiente", Alerta.activo_id.in_(en_planta))
+    )
+    sistema_riesgo = await session.scalar(
+        select(func.count())
+        .select_from(AlertaSistema)
+        .where(
+            AlertaSistema.estado == "activa",
+            AlertaSistema.tipo == "riesgo",
+            AlertaSistema.activo_id.in_(en_planta),
+        )
+    )
+
+    n_autorizar, reparada_vieja = (
+        await session.execute(
+            select(func.count(), func.min(o.reparada_en)).where(
+                o.estado == "reparada", o.activo_id.in_(en_planta)
+            )
+        )
+    ).one()
+
+    por_revisar = await session.scalar(
+        select(func.count())
+        .select_from(LecturaHorometro)
+        .where(
+            LecturaHorometro.requiere_revision.is_(True),
+            LecturaHorometro.resolucion.is_(None),
+            LecturaHorometro.activo_id.in_(en_planta),
+        )
+    )
+
+    bajo_minimo, sin_stock = (
+        await session.execute(
+            select(
+                func.count().filter(Repuesto.stock_actual < Repuesto.stock_minimo),
+                func.count().filter(Repuesto.stock_actual <= 0),
+            ).where(Repuesto.activo.is_(True))
+        )
+    ).one()
+
+    return {
+        "fallas_abiertas": {"valor": int(n_fallas or 0), "antiguedad_dias": _dias(falla_vieja)},
+        "riesgo_alto": {
+            "valor": int(n_riesgo or 0),
+            "sin_orden": int(n_sin_orden or 0),
+            "umbral": corte,
+        },
+        "alertas_sin_atender": {
+            "valor": int(campo or 0) + int(sistema_riesgo or 0),
+            "de_riesgo": int(sistema_riesgo or 0),
+        },
+        "por_autorizar": {
+            "valor": int(n_autorizar or 0),
+            "antiguedad_dias": _dias(reparada_vieja),
+        },
+        "lecturas_por_revisar": {"valor": int(por_revisar or 0)},
+        "repuestos_bajo_minimo": {"valor": int(bajo_minimo or 0), "sin_stock": int(sin_stock or 0)},
+        "actualizado": _iso(ahora),
     }
 
 
