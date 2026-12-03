@@ -13,4 +13,5 @@ EXPOSE 8000
 # proxy real; uvicorn la lee de esta variable.
 ENV FORWARDED_ALLOW_IPS=127.0.0.1
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# El arranque aplica las migraciones si MIGRAR_AL_ARRANCAR=true y escucha en $PORT (docs/despliegue.md).
+CMD ["sh", "arranque.sh"]

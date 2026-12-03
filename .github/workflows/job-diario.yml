@@ -1,0 +1,51 @@
+name: job-diario
+
+# Recálculo diario del riesgo (07-fase4, 9.3) en el despliegue gratuito (docs/despliegue.md).
+#
+# Sustituye al cron de Railway: el backend en Render Free se duerme sin tráfico, así que un
+# programador dentro del proceso no llegaría a disparar. Corre a las 06:00 UTC = 02:00 en Santo
+# Domingo (sin horario de verano), igual que el job en local. Termina en rojo si alguna empresa
+# falló, para que se vea en la pestaña Actions.
+#
+# Necesita los secrets del repositorio DATABASE_URL_JOB (rol job_user, sujeto a RLS) y JWT_SECRET
+# (la configuración lo exige aunque el job no firme sesiones).
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: job-diario
+  cancel-in-progress: false
+
+jobs:
+  recalcular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUTF8: "1"
+      DATABASE_URL_JOB: ${{ secrets.DATABASE_URL_JOB }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      REDIS_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Comprobar secrets
+        run: |
+          if [ -z "$DATABASE_URL_JOB" ] || [ -z "$JWT_SECRET" ]; then
+            echo "Faltan los secrets DATABASE_URL_JOB o JWT_SECRET (ver docs/despliegue.md)."
+            exit 1
+          fi
+      - run: pip install -r requirements.txt
+      - name: Recalcular riesgo de todas las empresas
+        run: python -m app.jobs.diario

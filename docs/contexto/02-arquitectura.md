@@ -133,6 +133,11 @@ RISK_THRESHOLD=0.25
 
 ## 7. Despliegue
 
+> *[Actualizado el 2026-12-02.]* El despliegue real es gratuito (proyecto de clase) y sigue
+> [`docs/despliegue.md`](../despliegue.md): Render en vez de Railway, el job diario en GitHub Actions y
+> sin Redis. La base se prepara con `backend/db/roles.sql` y las migraciones de Alembic, no con
+> `schema.sql`, que va por detrás de ellas. La tabla siguiente queda como el diseño original.
+
 | Componente | Dónde y cómo |
 |---|---|
 | Base de datos | Supabase: crear proyecto, correr `schema.sql` y `rls_policies.sql`, copiar cadena de conexión. |

@@ -1,0 +1,45 @@
+# Blueprint de Render para el backend de SIMAP, plan gratuito (docs/despliegue.md).
+#
+# Render lo lee al crear el servicio desde "New > Blueprint". Las variables marcadas `sync: false`
+# NO llevan valor aquí: Render las pide al crear el servicio y quedan solo en su panel. Ningún
+# secreto vive en el repositorio.
+services:
+  - type: web
+    name: simap-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # --- Base de datos (Supabase, Session pooler) ---------------------------------------------
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_MIGRACIONES
+        sync: false
+      - key: DATABASE_URL_OPERADOR
+        sync: false
+      - key: DATABASE_URL_JOB
+        sync: false
+      - key: MIGRAR_AL_ARRANCAR
+        value: "true"
+      # Una sola instancia: sin Redis, el límite de intentos y los tokens revocados van en memoria.
+      - key: REDIS_URL
+        value: ""
+      # --- Sesión y seguridad ---------------------------------------------------------------------
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: EXPONER_DOCS
+        value: "false"
+      # Dominio del frontend en Vercel, p. ej. ["https://simap.vercel.app"].
+      - key: CORS_ORIGINS
+        sync: false
+      # La misma URL del frontend: es la que llevan las etiquetas QR.
+      - key: APP_BASE_URL
+        sync: false
+      # El job diario lo corre GitHub Actions (.github/workflows/job-diario.yml), no este proceso.
+      - key: JOB_DIARIO_EN_PROCESO
+        value: "false"
