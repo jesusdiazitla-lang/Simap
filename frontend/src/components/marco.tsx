@@ -14,10 +14,11 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 
+import { IconoPulso } from "@/components/iconos";
 import { ZONA } from "@/lib/formato";
 
 /** Versión que se muestra en la barra de estado. Coincide con la del manual de usuario. */
-const VERSION = "0.10.1";
+const VERSION = "0.12.0";
 
 interface MarcoProps {
   /** Lo que el usuario tiene delante. */
@@ -56,79 +57,107 @@ interface MarcoProps {
 export function Marco({ children, barra, centrado = false, subtitulo = true, lateral, menu }: MarcoProps) {
   const conLateral = lateral !== undefined;
   return (
-    <div className="flex min-h-dvh flex-col bg-lienzo">
-      {/* Barra y pie no se imprimen: lo que se imprime en SIMAP es una etiqueta, no la pantalla. */}
-      <header
-        className={[
-          "border-b border-borde bg-superficie print:hidden",
-          conLateral ? "sticky top-0 z-30" : "",
-        ].join(" ")}
-      >
-        <div
+    <div className="flex min-h-dvh bg-lienzo">
+      {/* Barra lateral oscura a toda altura (patrón simap-diseno). Con `lateral={null}` la columna se
+          reserva vacía: así la pantalla de carga tiene la misma geometría que la cargada. */}
+      {conLateral ? (
+        // La columna oscura ocupa todo el alto de la página; dentro, el menú queda fijo al desplazarse.
+        <aside className="hidden w-[14.5rem] shrink-0 bg-lateral print:hidden lg:block">
+          <div className="sticky top-0 flex h-dvh flex-col">
+          <div className="px-5 pb-6 pt-6">
+            <Marca oscura />
+          </div>
+          <nav aria-label="Principal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+            {lateral}
+          </nav>
+          <div className="border-t border-lateral-borde px-5 py-4 text-[0.75rem] leading-5 text-lateral-tenue">
+            <p>SIMAP v{VERSION}</p>
+            <p>Soporte: el administrador de SIMAP en tu planta</p>
+          </div>
+          </div>
+        </aside>
+      ) : null}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Barra y pie no se imprimen: lo que se imprime en SIMAP es una etiqueta, no la pantalla. */}
+        <header
           className={[
-            "flex h-14 w-full items-center justify-between gap-4 px-4 sm:px-6",
-            // Con menú lateral la aplicación ocupa todo el ancho, como un CMMS; la marca queda
-            // encima de la columna del menú.
-            conLateral ? "lg:pl-0" : "mx-auto max-w-6xl",
+            "border-b border-borde bg-superficie print:hidden",
+            conLateral ? "sticky top-0 z-30" : "",
           ].join(" ")}
         >
           <div
             className={[
-              "flex min-w-0 items-center gap-3",
-              conLateral ? "lg:w-60 lg:shrink-0 lg:px-5" : "",
+              "flex h-14 w-full items-center justify-between gap-4 px-4 sm:px-6",
+              conLateral ? "lg:px-8" : "mx-auto max-w-6xl",
             ].join(" ")}
           >
-            {menu}
-            <span className="text-[0.9375rem] font-bold tracking-[0.08em] text-texto">SIMAP</span>
-            {/* El nombre largo solo en pantalla ancha: en móvil roba sitio y no aporta nada a
-                quien ya está dentro del sistema. */}
-            <span
-              className={[
-                "truncate text-[0.8125rem] text-texto-tenue",
-                subtitulo ? "hidden sm:block" : "hidden",
-              ].join(" ")}
-            >
-              Sistema Inteligente de Mantenimiento Predictivo
-            </span>
-          </div>
-          {barra}
-        </div>
-      </header>
-
-      <div className="flex flex-1">
-        {/* Con `lateral={null}` la columna se reserva vacía: así la pantalla de carga tiene la
-            misma geometría que la cargada y nada salta cuando llega el menú. */}
-        {conLateral ? (
-          <aside className="hidden w-60 shrink-0 border-r border-borde bg-superficie print:hidden lg:block">
-            <nav
-              aria-label="Principal"
-              className="sticky top-14 max-h-[calc(100dvh-3.5rem)] overflow-y-auto px-3 py-4"
-            >
-              {lateral}
-            </nav>
-          </aside>
-        ) : null}
-
-        <div className="flex min-w-0 flex-1 flex-col">
-          <main className="flex-1">
-            <div
-              className={[
-                "mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10",
-                centrado ? "sm:pt-[12vh]" : "",
-              ].join(" ")}
-            >
-              {children}
+            <div className="flex min-w-0 items-center gap-3">
+              {menu}
+              {/* Con barra lateral la marca vive en ella; aquí solo hace falta por debajo de lg. */}
+              <div className={conLateral ? "lg:hidden" : ""}>
+                <Marca subtitulo={subtitulo} />
+              </div>
             </div>
-          </main>
+            {barra}
+          </div>
+        </header>
 
-          <footer className="border-t border-borde bg-superficie print:hidden">
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-3 text-[0.75rem] leading-5 text-texto-tenue sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <main className="flex-1">
+          <div
+            className={[
+              "mx-auto w-full px-4 py-8 sm:px-6",
+              conLateral ? "max-w-[100rem] lg:px-8" : "max-w-6xl sm:py-10",
+              centrado ? "sm:pt-[12vh]" : "",
+            ].join(" ")}
+          >
+            {children}
+          </div>
+        </main>
+
+        {conLateral ? null : (
+          <footer className="print:hidden">
+            <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 px-4 py-4 text-[0.75rem] leading-5 text-texto-tenue sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <span>SIMAP v{VERSION}</span>
               <span>Soporte: el administrador de SIMAP en tu planta</span>
             </div>
           </footer>
-        </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Marca: cuadrado azul con el pulso, «SIMAP» y el nombre corto. En la barra lateral va sobre fondo
+ * oscuro; en la barra superior (móvil, acceso) sobre blanco.
+ */
+function Marca({ oscura = false, subtitulo = true }: { readonly oscura?: boolean; readonly subtitulo?: boolean }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-accion-relleno text-white">
+        <IconoPulso className="h-[18px] w-[18px]" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span
+          className={[
+            "text-[1.125rem] font-bold leading-5 tracking-[0.01em]",
+            oscura ? "text-white" : "text-texto",
+          ].join(" ")}
+        >
+          SIMAP
+        </span>
+        {subtitulo || oscura ? (
+          <span
+            className={[
+              "truncate text-[0.75rem] leading-4",
+              oscura ? "text-lateral-tenue" : "hidden text-texto-tenue sm:block",
+            ].join(" ")}
+          >
+            Mantenimiento predictivo
+          </span>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -159,9 +188,9 @@ export function Panel({
 }) {
   const Titulo = nivel === 1 ? "h1" : "h2";
   return (
-    <section className="rounded-[var(--radius-control)] border border-borde bg-superficie">
-      <header className="border-b border-borde px-5 py-4 sm:px-6">
-        <Titulo className="text-[1.0625rem] font-semibold leading-6 text-texto">{titulo}</Titulo>
+    <section className="rounded-[var(--radius-tarjeta)] border border-borde bg-superficie">
+      <header className="px-5 pt-5 sm:px-6">
+        <Titulo className="text-[1.1875rem] font-semibold leading-7 tracking-[-0.01em] text-texto">{titulo}</Titulo>
         {descripcion !== undefined ? (
           <p className="pt-1 text-[0.875rem] leading-5 text-texto-suave">{descripcion}</p>
         ) : null}
@@ -170,7 +199,7 @@ export function Panel({
       <div className="px-5 py-5 sm:px-6">{children}</div>
 
       {pie !== undefined ? (
-        <footer className="border-t border-borde bg-superficie-alterna px-5 py-4 text-[0.8125rem] leading-5 text-texto-tenue sm:px-6">
+        <footer className="rounded-b-[var(--radius-tarjeta)] border-t border-borde bg-superficie-alterna px-5 py-4 text-[0.8125rem] leading-5 text-texto-tenue sm:px-6">
           {pie}
         </footer>
       ) : null}
@@ -186,7 +215,7 @@ export function Panel({
  */
 export function EtiquetaConsola() {
   return (
-    <span className="rounded-[var(--radius-control)] border border-borde-fuerte bg-superficie-alterna px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-texto-suave">
+    <span className="rounded-full bg-estado-neutro-fondo px-2.5 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-texto-suave">
       Consola del operador
     </span>
   );

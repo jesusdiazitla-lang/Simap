@@ -10,38 +10,44 @@
  *    alguien con deuteranopía.
  * 2. **Nunca van solos.** Siempre llevan la palabra, y los que piden atención, además, un icono.
  *
- * Borde y texto del color, fondo neutro: un relleno saturado convertiría cada fila de una tabla en
- * un semáforo, y en una lista de cincuenta alertas el color dejaría de distinguir nada.
+ * Patrón de la skill simap-diseno: píldora con **fondo suave** y tinta del nivel, sin borde. El
+ * fondo es pálido, no saturado, para que una tabla de cincuenta filas no se convierta en un
+ * semáforo. `solido` es solo para la severidad crítica de la lista de alertas.
  */
 
 import type { ReactNode } from "react";
 
 import { IconoAviso, IconoBaja, IconoPendiente } from "@/components/iconos";
 
-type Tono = "ok" | "aviso" | "falla" | "neutro";
+export type Tono = "ok" | "info" | "aviso" | "alto" | "falla" | "neutro";
 
 const POR_TONO: Readonly<Record<Tono, string>> = {
-  ok: "border-estado-ok text-estado-ok",
-  aviso: "border-estado-aviso text-estado-aviso",
-  falla: "border-estado-falla text-estado-falla",
-  neutro: "border-borde-fuerte text-texto-suave",
+  ok: "bg-estado-ok-fondo text-estado-ok",
+  info: "bg-estado-info-fondo text-estado-info",
+  aviso: "bg-estado-aviso-fondo text-estado-aviso",
+  alto: "bg-estado-alto-fondo text-estado-alto",
+  falla: "bg-estado-falla-fondo text-estado-falla",
+  neutro: "bg-estado-neutro-fondo text-texto-suave",
 };
 
 export function Insignia({
   tono,
   children,
   icono,
+  solido = false,
 }: {
   readonly tono: Tono;
   readonly children: ReactNode;
   readonly icono?: ReactNode;
+  /** Relleno fuerte con texto blanco. Solo para la severidad crítica. */
+  readonly solido?: boolean;
 }) {
   return (
     <span
       className={[
-        "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-control)] border bg-superficie px-2",
+        "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap px-2.5",
         "text-[0.75rem] font-semibold leading-none",
-        POR_TONO[tono],
+        solido ? "rounded-md bg-estado-falla-solido text-white" : `rounded-full ${POR_TONO[tono]}`,
       ].join(" ")}
     >
       {icono}

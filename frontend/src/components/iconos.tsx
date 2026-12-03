@@ -153,3 +153,12 @@ export function IconoMantenimiento({ className }: Props) {
     </Base>
   );
 }
+
+/** Pulso: la marca de SIMAP, dentro del cuadrado azul de la barra lateral. */
+export function IconoPulso({ className }: Props) {
+  return (
+    <Base className={className}>
+      <path d="M3 12h4l2.5-5 4 10 2.5-5H21" />
+    </Base>
+  );
+}

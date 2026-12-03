@@ -39,77 +39,114 @@
 
 :root {
   /* --- Superficies ------------------------------------------------------- */
-  /* El lienzo es gris; los paneles son blancos. Esa diferencia, y no una
-     sombra, es lo que separa el contenido del fondo. */
-  --lienzo: #f1f3f5;
+  /* Patrón de la skill simap-diseno: lienzo gris, tarjetas blancas, barra lateral
+     oscura. La diferencia lienzo/tarjeta, y no una sombra, separa el contenido. */
+  --lienzo: #f3f4f6;
   --superficie: #ffffff;
-  --superficie-alterna: #f7f8f9;
-  --borde: #d2d8de;
-  --borde-fuerte: #7f8891;
+  --superficie-alterna: #f7f8fa;
+  --columna: #eef0f3;
+  --seleccion: #f2f6fc;
+  --pista: #e9ecf0;
+  --borde: #e5e7eb;
+  /* Borde de chips y botones secundarios: llevan texto que los identifica. */
+  --borde-control: #d1d5db;
+  /* Borde de campos de escritura: es lo único que dibuja el campo, así que cumple 3:1. */
+  --borde-fuerte: #858c96;
 
   /* --- Texto ------------------------------------------------------------- */
-  --texto: #15202b;
-  --texto-suave: #4b5763;
-  --texto-tenue: #5f6b77;
+  --texto: #14181f;
+  --texto-suave: #4b5563;
+  --texto-tenue: #5f6773;
+
+  /* --- Barra lateral ------------------------------------------------------ */
+  --lateral: #12171f;
+  --lateral-activo: #232b36;
+  --lateral-borde: #232b36;
+  --lateral-texto: #c4c9d0;
+  --lateral-tenue: #8d96a2;
 
   /* --- El único color de acción ------------------------------------------ */
-  --accion: #16528f;
-  --accion-relleno: #16528f;
-  --accion-viva: #0f3d6d;
+  --accion: #1d5fa8;
+  --accion-relleno: #1d5fa8;
+  --accion-viva: #174c87;
   --accion-texto: #ffffff;
-  --accion-halo: #16528f1f;
+  --accion-halo: #1d5fa81f;
+  --accion-suave: #e0ecfa;
 
   /* --- Error de formulario ----------------------------------------------- */
   --error: #a32015;
   --error-fondo: #a3201512;
 
-  /* --- Estado de una máquina (reservado; se estrena en F2) ---------------- */
-  --estado-ok: #1d6b39;
-  --estado-aviso: #7a5200;
-  --estado-falla: #a32015;
+  /* --- Estado de una máquina: tinta / fondo suave / sólido ---------------- */
+  --estado-ok: #1e5b3a;
+  --estado-ok-fondo: #ddf3e6;
+  --estado-ok-solido: #2e8b57;
+  --estado-aviso: #7a5600;
+  --estado-aviso-fondo: #fef3c7;
+  --estado-aviso-solido: #e2ae2e;
+  --estado-falla: #9a2a0a;
+  --estado-falla-fondo: #fde7dd;
+  --estado-falla-solido: #b8360f;
+  /* Alto: entre aviso y falla. */
+  --estado-alto: #9c3a07;
+  --estado-alto-fondo: #ffedd5;
+  --estado-alto-solido: #ea7a1e;
+  /* Bajo / informativo: azul más claro que la acción, nunca en un control. */
+  --estado-info: #1e4f8a;
+  --estado-info-fondo: #e0ecfa;
+  --estado-info-solido: #4f86c6;
+  --estado-neutro-fondo: #eef0f3;
 
-  /* --- Series de las gráficas del panel (F5) ----------------------------------
-     Ni el azul de acción ni los colores de estado: una barra no se pulsa ni es
-     el estado de una máquina. Violeta y naranja, validados con el validador de
-     paletas (CVD ΔE 29 en claro, 26 en oscuro; contraste ≥ 3:1 en los dos). La
-     línea de disponibilidad es una sola serie y va en tinta (--texto). */
+  /* --- Series de las gráficas del panel (F5) ------------------------------ */
   --serie-planificado: #6250d6;
   --serie-falla: #eb6834;
 }
 
+/* Valores del tema oscuro, compartidos por la preferencia del sistema y por
+   data-tema="oscuro". Los fondos suaves son la tinta al ~16 %. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    /* Gris neutro, ni azulado ni verdoso: en una herramienta de trabajo el
-       fondo no debe tener opinión. Tampoco negro puro, que en OLED hace que
-       los bordes de los paneles «floten». */
     --lienzo: #0f1215;
     --superficie: #181c20;
     --superficie-alterna: #1e2328;
+    --columna: #14181c;
+    --seleccion: #1a2633;
+    --pista: #2c3238;
     --borde: #2c3238;
+    --borde-control: #3a424a;
     --borde-fuerte: #68737e;
-
     --texto: #e7eaed;
     --texto-suave: #a6b0ba;
-    --texto-tenue: #8a949e;
-
-    /* El azul sube de luminosidad: el mismo tono del claro sobre fondo oscuro
-       no llega al contraste mínimo. El relleno del botón y el azul de tinta no
-       pueden ser el mismo valor, porque lo que tiene que contrastar en cada
-       caso es distinto: en el botón, el blanco de encima; en la tinta, el azul
-       mismo contra el panel. */
+    --texto-tenue: #8f99a3;
+    --lateral: #0b0e12;
+    --lateral-activo: #1e252e;
+    --lateral-borde: #1e252e;
+    --lateral-texto: #c4c9d0;
+    --lateral-tenue: #8d96a2;
     --accion: #74a9ee;
     --accion-relleno: #1e5da8;
     --accion-viva: #9cc4f5;
     --accion-texto: #ffffff;
     --accion-halo: #74a9ee29;
-
+    --accion-suave: #74a9ee24;
     --error: #f0918a;
     --error-fondo: #f0918a14;
-
-    --estado-ok: #5cc27f;
-    --estado-aviso: #dfa33c;
-    --estado-falla: #f0918a;
-
+    --estado-ok: #6fcf91;
+    --estado-ok-fondo: #6fcf9124;
+    --estado-ok-solido: #4fb878;
+    --estado-aviso: #e8b44f;
+    --estado-aviso-fondo: #e8b44f24;
+    --estado-aviso-solido: #d9a136;
+    --estado-falla: #f39a86;
+    --estado-falla-fondo: #f39a8624;
+    --estado-falla-solido: #e0603f;
+    --estado-alto: #f5ab6e;
+    --estado-alto-fondo: #f5ab6e24;
+    --estado-alto-solido: #e88a3c;
+    --estado-info: #8db8ee;
+    --estado-info-fondo: #8db8ee24;
+    --estado-info-solido: #6a9fdc;
+    --estado-neutro-fondo: #2a3036;
     --serie-planificado: #9085e9;
     --serie-falla: #d95926;
   }
@@ -121,21 +158,44 @@
   --lienzo: #0f1215;
   --superficie: #181c20;
   --superficie-alterna: #1e2328;
+  --columna: #14181c;
+  --seleccion: #1a2633;
+  --pista: #2c3238;
   --borde: #2c3238;
+  --borde-control: #3a424a;
   --borde-fuerte: #68737e;
   --texto: #e7eaed;
   --texto-suave: #a6b0ba;
-  --texto-tenue: #8a949e;
+  --texto-tenue: #8f99a3;
+  --lateral: #0b0e12;
+  --lateral-activo: #1e252e;
+  --lateral-borde: #1e252e;
+  --lateral-texto: #c4c9d0;
+  --lateral-tenue: #8d96a2;
   --accion: #74a9ee;
   --accion-relleno: #1e5da8;
   --accion-viva: #9cc4f5;
   --accion-texto: #ffffff;
   --accion-halo: #74a9ee29;
+  --accion-suave: #74a9ee24;
   --error: #f0918a;
   --error-fondo: #f0918a14;
-  --estado-ok: #5cc27f;
-  --estado-aviso: #dfa33c;
-  --estado-falla: #f0918a;
+  --estado-ok: #6fcf91;
+  --estado-ok-fondo: #6fcf9124;
+  --estado-ok-solido: #4fb878;
+  --estado-aviso: #e8b44f;
+  --estado-aviso-fondo: #e8b44f24;
+  --estado-aviso-solido: #d9a136;
+  --estado-falla: #f39a86;
+  --estado-falla-fondo: #f39a8624;
+  --estado-falla-solido: #e0603f;
+  --estado-alto: #f5ab6e;
+  --estado-alto-fondo: #f5ab6e24;
+  --estado-alto-solido: #e88a3c;
+  --estado-info: #8db8ee;
+  --estado-info-fondo: #8db8ee24;
+  --estado-info-solido: #6a9fdc;
+  --estado-neutro-fondo: #2a3036;
   --serie-planificado: #9085e9;
   --serie-falla: #d95926;
 }
@@ -158,12 +218,36 @@
   --color-estado-ok: var(--estado-ok);
   --color-estado-aviso: var(--estado-aviso);
   --color-estado-falla: var(--estado-falla);
+  --color-columna: var(--columna);
+  --color-seleccion: var(--seleccion);
+  --color-pista: var(--pista);
+  --color-borde-control: var(--borde-control);
+  --color-lateral: var(--lateral);
+  --color-lateral-activo: var(--lateral-activo);
+  --color-lateral-borde: var(--lateral-borde);
+  --color-lateral-texto: var(--lateral-texto);
+  --color-lateral-tenue: var(--lateral-tenue);
+  --color-accion-suave: var(--accion-suave);
+  --color-accion-halo: var(--accion-halo);
+  --color-estado-ok-fondo: var(--estado-ok-fondo);
+  --color-estado-ok-solido: var(--estado-ok-solido);
+  --color-estado-aviso-fondo: var(--estado-aviso-fondo);
+  --color-estado-aviso-solido: var(--estado-aviso-solido);
+  --color-estado-falla-fondo: var(--estado-falla-fondo);
+  --color-estado-falla-solido: var(--estado-falla-solido);
+  --color-estado-alto: var(--estado-alto);
+  --color-estado-alto-fondo: var(--estado-alto-fondo);
+  --color-estado-alto-solido: var(--estado-alto-solido);
+  --color-estado-info: var(--estado-info);
+  --color-estado-info-fondo: var(--estado-info-fondo);
+  --color-estado-info-solido: var(--estado-info-solido);
+  --color-estado-neutro-fondo: var(--estado-neutro-fondo);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  /* Radio pequeño y constante. Ni cero, que hoy se lee como sin terminar, ni
-     redondeado, que aleja la pantalla de una herramienta de trabajo. */
-  --radius-control: 3px;
+  /* Radios del patrón: controles 8 px, tarjetas 12 px, chips e insignias en píldora. */
+  --radius-control: 8px;
+  --radius-tarjeta: 12px;
 }
 
 /* =============================================================================

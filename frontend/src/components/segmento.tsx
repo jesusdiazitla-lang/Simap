@@ -4,8 +4,8 @@
  * Control segmentado: elegir una vista entre pocas (Abiertas / Cerradas, Riesgo / Reorden).
  *
  * Radios nativos ocultos con la etiqueta como caja: se navega con flechas y se anuncia como grupo,
- * sin reimplementar nada de eso. La opción elegida va en azul (es una elección del usuario, The Two
- * Vocabularies Rule), y cada caja mide 48 px de alto.
+ * sin reimplementar nada de eso. Patrón simap-diseno: chips en píldora separados; el elegido va
+ * relleno de tinta (`--texto`) con texto del lienzo, no en azul. 48 px en móvil, 40 px en escritorio.
  */
 
 export function Segmento<T extends string>({
@@ -24,14 +24,16 @@ export function Segmento<T extends string>({
   return (
     <fieldset>
       <legend className="sr-only">{leyenda}</legend>
-      <div className="inline-flex max-w-full overflow-x-auto rounded-[var(--radius-control)] border border-borde-fuerte">
+      <div className="flex max-w-full flex-wrap gap-2">
         {opciones.map(([v, etiqueta]) => (
           <label
             key={v}
             className={[
-              "flex h-12 shrink-0 cursor-pointer items-center px-4 text-[0.875rem] font-medium transition-colors first:rounded-l-[var(--radius-control)] last:rounded-r-[var(--radius-control)] [&:not(:first-child)]:border-l [&:not(:first-child)]:border-borde-fuerte",
-              "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accion",
-              valor === v ? "bg-[var(--accion-halo)] text-accion" : "bg-superficie text-texto-suave hover:text-texto",
+              "flex h-12 shrink-0 cursor-pointer items-center rounded-full border px-4 text-[0.875rem] transition-colors lg:h-10",
+              "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accion",
+              valor === v
+                ? "border-texto bg-texto font-semibold text-lienzo"
+                : "border-borde-control bg-superficie font-medium text-texto hover:border-texto-tenue",
             ].join(" ")}
           >
             <input type="radio" name={nombre} className="sr-only" checked={valor === v} onChange={() => alCambiar(v)} />

@@ -54,7 +54,7 @@ export function Boton({
         : "border-accion-relleno bg-accion-relleno text-accion-texto hover:border-accion-viva hover:bg-accion-viva"
       : deshabilitado
         ? "border-borde-fuerte bg-superficie text-texto-tenue"
-        : "border-borde-fuerte bg-superficie text-texto hover:border-accion hover:text-accion";
+        : "border-borde-control bg-superficie text-texto hover:border-accion hover:text-accion";
 
   return (
     <button
@@ -64,8 +64,8 @@ export function Boton({
       disabled={inactivo}
       aria-busy={enCurso}
       className={[
-        // 48 px de alto: se pulsa con guantes.
-        "inline-flex h-12 items-center justify-center rounded-[var(--radius-control)] border px-5",
+        // 48 px en móvil (se pulsa con guantes), 44 px en escritorio.
+        "inline-flex h-12 lg:h-11 items-center justify-center rounded-[var(--radius-control)] border px-5",
         "text-[0.9375rem] font-semibold transition-colors",
         anchoCompleto ? "w-full" : "",
         porVariante,

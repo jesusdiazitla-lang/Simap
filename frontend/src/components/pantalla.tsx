@@ -25,8 +25,8 @@ export function Esqueleto({ filas = 3 }: { readonly filas?: number }) {
       <span className="sr-only">Cargando…</span>
       {Array.from({ length: filas }, (_, i) => (
         <div key={i} className="flex flex-col gap-2 border-b border-borde pb-4 last:border-0">
-          <div className="h-4 w-44 rounded-[var(--radius-control)] bg-superficie-alterna" />
-          <div className="h-3 w-72 max-w-full rounded-[var(--radius-control)] bg-superficie-alterna" />
+          <div className="h-4 w-44 rounded-full bg-superficie-alterna" />
+          <div className="h-3 w-72 max-w-full rounded-full bg-superficie-alterna" />
         </div>
       ))}
     </div>
@@ -92,6 +92,16 @@ export function Pantalla({
     );
   }
 
+  if (sesion.usuario.debe_cambiar_clave) {
+    // Clave temporal: sin menú, porque cualquier otra pantalla respondería 403. Queda «Cerrar
+    // sesión» en la barra, por si quien entró no es el titular.
+    return (
+      <Marco barra={<BarraSesion usuario={sesion.usuario} />}>
+        {children(sesion.usuario, sesion.sinRed)}
+      </Marco>
+    );
+  }
+
   return (
     <Marco
       barra={<BarraSesion usuario={sesion.usuario} />}
@@ -119,10 +129,10 @@ export function EnlaceBoton({
     <Link
       href={href}
       className={[
-        "inline-flex h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-5 text-[0.9375rem] font-semibold transition-colors",
+        "inline-flex h-12 lg:h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] border px-5 text-[0.9375rem] font-semibold transition-colors",
         primario
           ? "border-accion-relleno bg-accion-relleno text-accion-texto hover:border-accion-viva hover:bg-accion-viva"
-          : "border-borde-fuerte bg-superficie text-texto hover:border-accion hover:text-accion",
+          : "border-borde-control bg-superficie text-texto hover:border-accion hover:text-accion",
       ].join(" ")}
     >
       {children}

@@ -60,7 +60,7 @@ export function MenuMovil({ usuario }: { readonly usuario: Usuario }) {
           // «Cerrar …» al lado de «Cerrar sesión».
           abierto
             ? "border-accion bg-accion-halo text-accion"
-            : "border-borde-fuerte text-texto hover:border-accion hover:text-accion",
+            : "border-borde-control text-texto hover:border-accion hover:text-accion",
         ].join(" ")}
       >
         Menú
@@ -118,7 +118,7 @@ export function BarraSesion({ usuario }: { readonly usuario: Usuario }) {
         type="button"
         onClick={() => void salir()}
         disabled={saliendo}
-        className="h-9 shrink-0 cursor-pointer rounded-[var(--radius-control)] border border-borde-fuerte px-3 text-[0.8125rem] font-medium text-texto-suave transition-colors hover:border-error hover:text-error disabled:cursor-not-allowed disabled:text-texto-tenue"
+        className="h-9 shrink-0 cursor-pointer rounded-[var(--radius-control)] border border-borde-control px-3 text-[0.8125rem] font-medium text-texto-suave transition-colors hover:border-error hover:text-error disabled:cursor-not-allowed disabled:text-texto-tenue"
       >
         {saliendo ? "Cerrando…" : "Cerrar sesión"}
       </button>
